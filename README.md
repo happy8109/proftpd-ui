@@ -67,14 +67,58 @@ proftpd-ui/
 └── README.md
 ```
 
+## 快速开始
+
+### 1. 本地开发 / 远程管理模式（推荐先用于联调测试）
+
+需要 Node.js `v18+`。
+
+```bash
+# 安装前后端依赖
+npm run install:all
+
+# 构建前后端
+npm run build
+
+# 启动服务（单进程单端口，默认监听 3001）
+npm start
+```
+
+打开浏览器访问 `http://127.0.0.1:3001`：
+1. 首次进入设置管理员账号密码；
+2. 前往 **系统设置**，填写目标 ProFTPD 服务器的 SSH 地址与用户名，点击 **测试连接** 并保存；
+3. 即可开始使用 **文件管理**、**用户与权限** 和 **FTP 配置**。
+
+如需开发热重载模式，可分别启动后端与前端：
+
+```bash
+npm run dev:server   # 后端监听 3001
+npm run dev:web      # 前端 Vite 监听 5173（自动代理 /api）
+```
+
+### 2. 同机部署至 FTP 服务器（Debian / ARM64 / systemd）
+
+1. 在目标 FTP 服务器安装 Node.js（v18+，如 `apt install nodejs npm` 或使用 NodeSource）。
+2. 将本项目构建后的文件部署到 `/opt/proftpd-ui`（或在服务器执行 `npm run install:all && npm run build`）。
+3. 安装并启动 `systemd` 服务：
+
+```bash
+sudo cp deploy/proftpd-ui.service /etc/systemd/system/proftpd-ui.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now proftpd-ui
+sudo systemctl status proftpd-ui
+```
+
+4. 浏览器访问 `http://<FTP服务器IP>:3001`，在 **系统设置** 中将运行模式切换为 **本机同机部署模式** 并保存。
+
 ## 开发路线图
 
 - [x] 环境调研、架构选型与文档初始化
-- [ ] M1：工程骨架搭建（Backend + Vue 3 Frontend）、登录鉴权、设置页与 `SshDriver` 连通性测试
-- [ ] M2：ProFTPD 服务状态监控与关键配置管理（含备份与 `proftpd -t` 校验）
-- [ ] M3：虚拟用户/组管理（`ftpd.passwd` / `ftpd.group`）
-- [ ] M4：文件与目录管理（增删改、上传下载、移动）及权限管理
-- [ ] M5：实现 `LocalDriver` 与 Linux `systemd` 同机一键部署方案
+- [x] M1：工程骨架搭建（Backend + Vue 3 Frontend）、登录鉴权、设置页与 `SshDriver` 连通性测试
+- [x] M2：ProFTPD 服务状态监控与关键配置管理（含备份与 `proftpd -t` 校验）
+- [x] M3：虚拟用户/组管理（`ftpd.passwd` / `ftpd.group`）与目录访问权限模板（`ui-limits.conf`）
+- [x] M4：文件与目录管理（增删改、流式上传下载、在线编辑、目录树一键移动）及权限修复
+- [x] M5：`LocalDriver` 本机直连驱动与 Linux `systemd` 同机部署方案
 
 ## License
 

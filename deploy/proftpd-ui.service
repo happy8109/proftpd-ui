@@ -1,0 +1,23 @@
+[Unit]
+Description=ProFTPD Lightweight Web Management UI
+After=network.target proftpd.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/proftpd-ui
+ExecStart=/usr/bin/node /opt/proftpd-ui/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+
+# 运行用户：
+# 方式 1（最省心）：使用 root 运行，免配 sudoers（适合内网单机面板）
+# 方式 2（最小权限）：改为普通用户（如 happy8109），并配合 deploy/sudoers.example 配置免密 sudo
+User=root
+
+Environment=NODE_ENV=production
+Environment=PORT=3001
+Environment=HOST=0.0.0.0
+Environment=PROFTPD_UI_DATA_DIR=/opt/proftpd-ui/data
+
+[Install]
+WantedBy=multi-user.target

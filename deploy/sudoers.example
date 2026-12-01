@@ -1,0 +1,7 @@
+# 若以非 root 用户（例如 happy8109）运行 proftpd-ui，
+# 可将本文件复制到 /etc/sudoers.d/proftpd-ui 并执行 chmod 440 /etc/sudoers.d/proftpd-ui
+# 请先用 visudo -cf /etc/sudoers.d/proftpd-ui 校验语法！
+
+happy8109 ALL=(root) NOPASSWD: /usr/sbin/proftpd -t
+happy8109 ALL=(root) NOPASSWD: /usr/bin/systemctl reload proftpd, /usr/bin/systemctl restart proftpd
+happy8109 ALL=(root) NOPASSWD: /usr/bin/sh -c *
