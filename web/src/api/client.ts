@@ -98,6 +98,24 @@ export interface DirectoryLimitRule {
   note: string;
 }
 
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: 'file' | 'directory' | 'symlink' | 'other';
+  size: number;
+  mtime: number;
+  mode: string;
+  uid: number;
+  gid: number;
+}
+
+export interface FileListResponse {
+  path: string;
+  parentPath: string | null;
+  allowedRoots: string[];
+  entries: FileEntry[];
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -212,5 +230,86 @@ export const api = {
     request<{ ok: boolean; limitsPath: string; rules: DirectoryLimitRule[] }>('/api/limits', {
       method: 'PUT',
       body: JSON.stringify({ rules }),
+    }),
+
+  listFiles: (dirPath?: string) =>
+    request<FileListResponse>(
+      `/api/files/list${dirPath ? `?path=${encodeURIComponent(dirPath)}` : ''}`
+    ),
+  listDirs: (dirPath: string) =>
+    request<{ path: string; dirs: Array<{ name: string; path: string }> }>(
+      `/api/files/dirs?path=${encodeURIComponent(dirPath)}`
+    ),
+  getFileContent: (filePath: string) =>
+    request<{ path: string; size: number; content: string }>(
+      `/api/files/content?path=${encodeURIComponent(filePath)}`
+    ),
+  saveFileContent: (filePath: string, content: string) =>
+    request<{ ok: boolean }>('/api/files/content', {
+      method: 'PUT',
+      body: JSON.stringify({ path: filePath, content }),
+    }),
+  mkdir: (parentPath: string, name: string) =>
+    request<{ ok: boolean; path: string }>('/api/files/mkdir', {
+      method: 'POST',
+      body: JSON.stringify({ parentPath, name }),
+    }),
+  touchFile: (parentPath: string, name: string) =>
+    request<{ ok: boolean; path: string }>('/api/files/touch', {
+      method: 'POST',
+      body: JSON.stringify({ parentPath, name }),
+    }),
+  renameFile: (srcPath: string, newName: string) =>
+    request<{ ok: boolean; dest: string }>('/api/files/move', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'rename', srcPath, newName }),
+    }),
+  moveFiles: (sources: string[], targetDir: string) =>
+    request<{ ok: boolean; moved: Array<{ from: string; to: string }> }>('/api/files/move', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'move', sources, targetDir }),
+    }),
+  deleteFiles: (paths: string[]) =>
+    request<{ ok: boolean; deleted: string[] }>('/api/files', {
+      method: 'DELETE',
+      body: JSON.stringify({ paths }),
+    }),
+  chmodFile: (filePath: string, mode: string, recursive = false) =>
+    request<{ ok: boolean }>('/api/files/chmod', {
+      method: 'POST',
+      body: JSON.stringify({ path: filePath, mode, recursive }),
+    }),
+  uploadFiles: (
+    dir: string,
+    files: FileList | File[],
+    onProgress?: (percent: number) => void
+  ): Promise<{ ok: boolean; uploaded: string[] }> =>
+    new Promise((resolve, reject) => {
+      const formData = new FormData();
+      for (const file of Array.from(files)) {
+        formData.append('files', file, file.name);
+      }
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/files/upload?dir=${encodeURIComponent(dir)}`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data);
+          } else {
+            reject(new Error(data.error || `上传失败 (${xhr.status})`));
+          }
+        } catch {
+          reject(new Error(`上传失败 (${xhr.status})`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('网络错误，上传中断'));
+      xhr.send(formData);
     }),
 };

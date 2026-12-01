@@ -17,7 +17,7 @@ onMounted(async () => {
   try {
     const status = await api.authStatus();
     if (status.authenticated) {
-      router.replace('/settings');
+      router.replace('/files');
       return;
     }
     initialized.value = status.initialized;
@@ -41,7 +41,7 @@ async function handleSubmit() {
     } else {
       await api.setup(username.value, password.value);
     }
-    router.replace('/settings');
+    router.replace('/files');
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '操作失败';
   } finally {

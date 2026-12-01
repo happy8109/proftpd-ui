@@ -2,8 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { api } from '../api/client';
 import AppLayout from '../layouts/AppLayout.vue';
 import ConfigView from '../views/ConfigView.vue';
+import FilesView from '../views/FilesView.vue';
 import LoginView from '../views/LoginView.vue';
-import PlaceholderView from '../views/PlaceholderView.vue';
 import SettingsView from '../views/SettingsView.vue';
 import UsersView from '../views/UsersView.vue';
 
@@ -19,17 +19,13 @@ const router = createRouter({
     {
       path: '/',
       component: AppLayout,
-      redirect: '/settings',
+      redirect: '/files',
       children: [
         {
           path: 'files',
           name: 'files',
-          component: PlaceholderView,
-          meta: {
-            title: '文件管理',
-            milestone: 'M4',
-            description: '支持目录浏览、上传下载、新建重命名、在线编辑，以及目录树一键移动目录与文件。',
-          },
+          component: FilesView,
+          meta: { title: '文件管理' },
         },
         {
           path: 'users',
