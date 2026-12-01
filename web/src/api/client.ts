@@ -1,0 +1,98 @@
+export interface AuthStatus {
+  initialized: boolean;
+  authenticated: boolean;
+  username?: string;
+}
+
+export interface PublicAppSettings {
+  mode: 'ssh' | 'local';
+  ssh: {
+    host: string;
+    port: number;
+    username: string;
+    authType: 'key' | 'password';
+    privateKeyPath: string;
+    hasPassword: boolean;
+    hasPrivateKey: boolean;
+    hasPassphrase: boolean;
+    hasSudoPassword: boolean;
+  };
+  paths: {
+    customConf: string;
+    limitsConf: string;
+    passwdFile: string;
+    groupFile: string;
+    proftpdBin: string;
+  };
+  allowedRoots: string[];
+  defaultUid: number;
+  defaultGid: number;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  message: string;
+  hostname?: string;
+  proftpdVersion?: string;
+  proftpdStatus?: string;
+  sudoOk?: boolean;
+}
+
+export interface AuditLogEntry {
+  timestamp: string;
+  actor: string;
+  action: string;
+  detail: string;
+  ip?: string;
+  ok: boolean;
+}
+
+async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `请求失败 (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  authStatus: () => request<AuthStatus>('/api/auth/status'),
+  setup: (username: string, password: string) =>
+    request<{ ok: boolean; username: string }>('/api/auth/setup', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  login: (username: string, password: string) =>
+    request<{ ok: boolean; username: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>('/api/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ oldPassword, newPassword }),
+    }),
+
+  getSettings: () => request<PublicAppSettings>('/api/settings'),
+  saveSettings: (payload: Record<string, unknown>) =>
+    request<PublicAppSettings>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  testConnection: (payload?: Record<string, unknown>) =>
+    request<ConnectionTestResult>('/api/settings/test-connection', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+  getAuditLogs: (limit = 30) => request<{ logs: AuditLogEntry[] }>(`/api/audit-logs?limit=${limit}`),
+};
