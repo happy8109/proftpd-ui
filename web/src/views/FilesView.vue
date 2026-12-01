@@ -23,6 +23,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, type FileEntry } from '../api/client';
 import FolderTreeNode from '../components/FolderTreeNode.vue';
+import PermissionsModal from '../components/PermissionsModal.vue';
 
 const router = useRouter();
 const loading = ref(true);
@@ -53,12 +54,11 @@ const editorPath = ref('');
 const editorContent = ref('');
 const editorSaving = ref(false);
 
-// Chmod modal state
-const chmodOpen = ref(false);
-const chmodTarget = ref<FileEntry | null>(null);
-const chmodMode = ref('775');
-const chmodRecursive = ref(false);
-const chmodSaving = ref(false);
+// Permissions modal state (ACL + chmod)
+const permOpen = ref(false);
+const permTargetPath = ref('');
+const permIsDirectory = ref(true);
+const permInitialMode = ref('775');
 
 const filteredEntries = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -304,26 +304,24 @@ async function saveEditor() {
   }
 }
 
-function openChmod(entry: FileEntry) {
-  chmodTarget.value = entry;
-  chmodMode.value = entry.mode || (entry.type === 'directory' ? '775' : '664');
-  chmodRecursive.value = false;
-  chmodOpen.value = true;
+function openPermissions(entry: FileEntry) {
+  permTargetPath.value = entry.path;
+  permIsDirectory.value = entry.type === 'directory';
+  permInitialMode.value = entry.mode || (entry.type === 'directory' ? '775' : '664');
+  permOpen.value = true;
 }
 
-async function confirmChmod() {
-  if (!chmodTarget.value) return;
-  chmodSaving.value = true;
-  try {
-    await api.chmodFile(chmodTarget.value.path, chmodMode.value, chmodRecursive.value);
-    chmodOpen.value = false;
-    showOk(`已更新 ${chmodTarget.value.name} 权限为 ${chmodMode.value}`);
-    await loadDir(currentPath.value);
-  } catch (err) {
-    showErr(err, '修改权限失败');
-  } finally {
-    chmodSaving.value = false;
-  }
+function openCurrentDirPermissions() {
+  if (!currentPath.value) return;
+  permTargetPath.value = currentPath.value;
+  permIsDirectory.value = true;
+  permInitialMode.value = '775';
+  permOpen.value = true;
+}
+
+async function onPermissionsSaved(msg: string) {
+  showOk(msg);
+  await loadDir(currentPath.value);
 }
 </script>
 
@@ -440,6 +438,16 @@ async function confirmChmod() {
           >
             <FilePlus class="w-3.5 h-3.5" />
             <span>新建文件</span>
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+            title="查看或修改当前目录的访问权限"
+            @click="openCurrentDirPermissions"
+          >
+            <Shield class="w-3.5 h-3.5" />
+            <span>目录权限</span>
           </button>
         </div>
       </div>
@@ -609,9 +617,9 @@ async function confirmChmod() {
 
                   <button
                     type="button"
-                    class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded"
-                    :title="`权限修复 (当前 ${entry.mode})`"
-                    @click="openChmod(entry)"
+                    class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                    title="访问权限（ACL / chmod）"
+                    @click="openPermissions(entry)"
                   >
                     <Shield class="w-3.5 h-3.5" />
                   </button>
@@ -735,81 +743,14 @@ async function confirmChmod() {
       </div>
     </div>
 
-    <!-- Lightweight Chmod Repair Modal -->
-    <div
-      v-if="chmodOpen && chmodTarget"
-      class="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
-      @click.self="chmodOpen = false"
-    >
-      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold text-slate-800">底层权限修复</h3>
-          <button type="button" class="text-slate-400 hover:text-slate-600" @click="chmodOpen = false">
-            <X class="w-5 h-5" />
-          </button>
-        </div>
-        <div class="text-xs text-slate-500 font-mono truncate">{{ chmodTarget.path }}</div>
-
-        <div class="flex gap-2">
-          <button
-            type="button"
-            class="flex-1 py-1.5 text-xs border rounded-lg hover:bg-slate-50"
-            :class="chmodMode === '775' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200'"
-            @click="chmodMode = '775'"
-          >
-            目录读写 (775)
-          </button>
-          <button
-            type="button"
-            class="flex-1 py-1.5 text-xs border rounded-lg hover:bg-slate-50"
-            :class="chmodMode === '664' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200'"
-            @click="chmodMode = '664'"
-          >
-            文件读写 (664)
-          </button>
-          <button
-            type="button"
-            class="flex-1 py-1.5 text-xs border rounded-lg hover:bg-slate-50"
-            :class="chmodMode === '755' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200'"
-            @click="chmodMode = '755'"
-          >
-            标准只读 (755)
-          </button>
-        </div>
-
-        <div>
-          <label class="block text-xs text-slate-600 mb-1">自定义八进制权限</label>
-          <input
-            v-model="chmodMode"
-            type="text"
-            maxlength="4"
-            class="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg"
-          />
-        </div>
-
-        <label v-if="chmodTarget.type === 'directory'" class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-          <input v-model="chmodRecursive" type="checkbox" class="w-4 h-4 accent-blue-600" />
-          <span>同时应用到所有子目录与文件（递归）</span>
-        </label>
-
-        <div class="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            class="px-3.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
-            @click="chmodOpen = false"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            :disabled="chmodSaving"
-            class="px-4 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
-            @click="confirmChmod"
-          >
-            {{ chmodSaving ? '应用中...' : '应用权限' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <!-- Unified ACL + chmod Permissions Modal -->
+    <PermissionsModal
+      :open="permOpen"
+      :target-path="permTargetPath"
+      :is-directory="permIsDirectory"
+      :initial-mode="permInitialMode"
+      @close="permOpen = false"
+      @saved="onPermissionsSaved"
+    />
   </div>
 </template>

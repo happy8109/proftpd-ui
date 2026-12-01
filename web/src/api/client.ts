@@ -116,6 +116,28 @@ export interface FileListResponse {
   entries: FileEntry[];
 }
 
+export type AccessLevel = 'rw' | 'ro' | 'none';
+
+export interface AclUserEntry {
+  name: string;
+  access: AccessLevel;
+  explicit: boolean;
+  isOwner: boolean;
+  hasDefault: boolean;
+  rawPerms: string;
+  virtualUsers: string[];
+}
+
+export interface FileAclResponse {
+  path: string;
+  isDirectory: boolean;
+  owner: string;
+  group: string;
+  otherAccess: AccessLevel;
+  otherRawPerms: string;
+  entries: AclUserEntry[];
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -278,6 +300,18 @@ export const api = {
     request<{ ok: boolean }>('/api/files/chmod', {
       method: 'POST',
       body: JSON.stringify({ path: filePath, mode, recursive }),
+    }),
+  getFileAcl: (filePath: string) =>
+    request<FileAclResponse>(`/api/files/acl?path=${encodeURIComponent(filePath)}`),
+  saveFileAcl: (payload: {
+    path: string;
+    recursive?: boolean;
+    otherAccess?: AccessLevel;
+    users: Array<{ name: string; access: AccessLevel | 'inherit' }>;
+  }) =>
+    request<{ ok: boolean }>('/api/files/acl', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
   uploadFiles: (
     dir: string,

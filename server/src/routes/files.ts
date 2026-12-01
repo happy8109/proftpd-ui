@@ -2,8 +2,16 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
 import { createDriver } from '../drivers/index.js';
+import {
+  levelToDirDefaultPerms,
+  levelToPerms,
+  parseGetfaclOutput,
+  validateAclUserName,
+  type AccessLevel,
+} from '../services/acl.js';
+import { parseFtpdPasswd } from '../services/proftpd-users.js';
 import { store } from '../services/store.js';
-import { normalizeAndValidatePath } from '../utils/shell.js';
+import { normalizeAndValidatePath, shellEscape } from '../utils/shell.js';
 
 const MAX_EDIT_SIZE = 2 * 1024 * 1024; // 2MB
 
@@ -424,4 +432,145 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
       }
     }
   );
+
+  // Read Linux ACL permissions for a file/directory (reflects 138's real setfacl permissions)
+  app.get<{ Querystring: { path?: string } }>(
+    '/api/files/acl',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      try {
+        const { settings, driver } = requireConfigured();
+        const safePath = normalizeAndValidatePath(request.query.path || '', settings.allowedRoots);
+        const info = await driver.stat(safePath);
+        const isDirectory = info.type === 'directory';
+
+        let faclRes = await driver.exec(`getfacl -p ${shellEscape(safePath)}`);
+        if (faclRes.code !== 0) {
+          faclRes = await driver.exec(`getfacl -p ${shellEscape(safePath)}`, { sudo: true });
+        }
+        if (faclRes.code !== 0) {
+          throw new Error(faclRes.stderr.trim() || '读取 ACL 权限失败（请确认服务器已安装 acl 工具）');
+        }
+
+        // Best-effort: map system usernames to FTP virtual users if ftpd.passwd is readable
+        const sysUserToVirtual = new Map<string, string[]>();
+        try {
+          const passwdRaw = await driver.readTextFile(settings.paths.passwdFile, { sudo: true });
+          const vUsers = parseFtpdPasswd(passwdRaw);
+          const uniqueUids = [...new Set(vUsers.map((u) => u.uid))];
+          const uidToSysName = new Map<number, string>();
+          if (uniqueUids.length > 0) {
+            const getentRes = await driver.exec(
+              `getent passwd ${uniqueUids.map((u) => Number(u)).join(' ')}`
+            );
+            for (const line of getentRes.stdout.split(/\r?\n/)) {
+              const parts = line.split(':');
+              if (parts.length >= 3) {
+                uidToSysName.set(Number(parts[2]), parts[0]);
+              }
+            }
+          }
+          for (const vu of vUsers) {
+            const sysName = uidToSysName.get(vu.uid) || String(vu.uid);
+            const list = sysUserToVirtual.get(sysName) || [];
+            list.push(vu.username);
+            sysUserToVirtual.set(sysName, list);
+          }
+        } catch {
+          // Non-fatal: still show raw Linux ACL users even without sudo to read ftpd.passwd
+        }
+
+        // Also discover local ftp-* / *ftp* system accounts (uid >= 1000) so ungranted users can be listed
+        const knownFtpUsersRes = await driver.exec(
+          `awk -F: '$3 >= 1000 && $3 < 65534 && tolower($1) ~ /ftp/ {print $1}' /etc/passwd`
+        );
+        if (knownFtpUsersRes.code === 0) {
+          for (const sysName of knownFtpUsersRes.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+            if (!sysUserToVirtual.has(sysName)) {
+              sysUserToVirtual.set(sysName, []);
+            }
+          }
+        }
+
+        return parseGetfaclOutput(safePath, isDirectory, faclRes.stdout, sysUserToVirtual);
+      } catch (err) {
+        reply.code(400);
+        return { error: err instanceof Error ? err.message : '读取 ACL 权限失败' };
+      }
+    }
+  );
+
+  // Update Linux ACL permissions (setfacl + default inheritance for directories)
+  app.put<{
+    Body: {
+      path?: string;
+      recursive?: boolean;
+      otherAccess?: AccessLevel;
+      users?: Array<{ name: string; access: AccessLevel | 'inherit' }>;
+    };
+  }>('/api/files/acl', { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      const { settings, driver } = requireConfigured();
+      const body = request.body || {};
+      const safePath = normalizeAndValidatePath(body.path || '', settings.allowedRoots);
+      const info = await driver.stat(safePath);
+      const isDirectory = info.type === 'directory';
+      const recursive = isDirectory && Boolean(body.recursive);
+      const rFlag = recursive ? '-R ' : '';
+
+      const commands: string[] = [];
+
+      if (body.otherAccess && ['rw', 'ro', 'none'].includes(body.otherAccess)) {
+        const p = levelToPerms(body.otherAccess, isDirectory);
+        commands.push(`setfacl ${rFlag}-m ${shellEscape(`o::${p}`)} ${shellEscape(safePath)}`);
+        if (isDirectory) {
+          const dp = levelToDirDefaultPerms(body.otherAccess);
+          commands.push(`setfacl ${rFlag}-d -m ${shellEscape(`o::${dp}`)} ${shellEscape(safePath)}`);
+        }
+      }
+
+      for (const item of body.users || []) {
+        const uname = validateAclUserName(item.name);
+        if (item.access === 'inherit') {
+          commands.push(`setfacl ${rFlag}-x ${shellEscape(`u:${uname}`)} ${shellEscape(safePath)} || true`);
+          if (isDirectory) {
+            commands.push(`setfacl ${rFlag}-d -x ${shellEscape(`u:${uname}`)} ${shellEscape(safePath)} || true`);
+          }
+        } else if (['rw', 'ro', 'none'].includes(item.access)) {
+          const p = levelToPerms(item.access, isDirectory);
+          commands.push(`setfacl ${rFlag}-m ${shellEscape(`u:${uname}:${p}`)} ${shellEscape(safePath)}`);
+          if (isDirectory) {
+            const dp = levelToDirDefaultPerms(item.access);
+            commands.push(`setfacl ${rFlag}-d -m ${shellEscape(`u:${uname}:${dp}`)} ${shellEscape(safePath)}`);
+          }
+        }
+      }
+
+      if (commands.length === 0) {
+        return { ok: true };
+      }
+
+      const combined = commands.join(' && ');
+      let res = await driver.exec(combined);
+      if (res.code !== 0) {
+        res = await driver.exec(combined, { sudo: true });
+      }
+      if (res.code !== 0) {
+        throw new Error(res.stderr.trim() || '更新 ACL 权限失败（可能需要 sudo 权限）');
+      }
+
+      store.appendAuditLog({
+        actor: store.getAdminUsername(),
+        action: 'files.acl.update',
+        detail: `更新 ${safePath} 的 ACL 权限${recursive ? '（含子目录继承）' : ''}`,
+        ip: request.ip,
+        ok: true,
+      });
+
+      return { ok: true };
+    } catch (err) {
+      reply.code(400);
+      return { error: err instanceof Error ? err.message : '更新 ACL 权限失败' };
+    }
+  });
 }
