@@ -47,6 +47,36 @@ export interface AuditLogEntry {
   ok: boolean;
 }
 
+export interface ProftpdStatus {
+  configured: boolean;
+  ok: boolean;
+  message: string;
+  hostname?: string;
+  proftpdVersion?: string;
+  proftpdStatus?: string;
+  sudoOk?: boolean;
+  configPath?: string;
+}
+
+export interface StructuredProftpdConfig {
+  disableIPv6: boolean;
+  defaultRootHome: boolean;
+  allowOverwrite: boolean;
+  windowsEncoding: boolean;
+  useEncoding: string;
+  passivePortStart: number | null;
+  passivePortEnd: number | null;
+  maxClients: number | null;
+  umask: string;
+  requireValidShell: boolean;
+}
+
+export interface ProftpdConfigResponse {
+  configPath: string;
+  raw: string;
+  structured: StructuredProftpdConfig;
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -95,4 +125,24 @@ export const api = {
       body: JSON.stringify(payload || {}),
     }),
   getAuditLogs: (limit = 30) => request<{ logs: AuditLogEntry[] }>(`/api/audit-logs?limit=${limit}`),
+
+  getProftpdStatus: () => request<ProftpdStatus>('/api/proftpd/status'),
+  getProftpdConfig: () => request<ProftpdConfigResponse>('/api/proftpd/config'),
+  saveProftpdConfig: (payload: {
+    mode: 'structured' | 'raw';
+    structured?: StructuredProftpdConfig;
+    raw?: string;
+  }) =>
+    request<ProftpdConfigResponse & { ok: boolean; backupPath?: string; testOutput?: string }>(
+      '/api/proftpd/config',
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+  proftpdAction: (action: 'test' | 'reload' | 'restart') =>
+    request<{ ok: boolean; output?: string }>('/api/proftpd/action', {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
 };

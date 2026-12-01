@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { api } from '../api/client';
 import AppLayout from '../layouts/AppLayout.vue';
+import ConfigView from '../views/ConfigView.vue';
 import LoginView from '../views/LoginView.vue';
 import PlaceholderView from '../views/PlaceholderView.vue';
 import SettingsView from '../views/SettingsView.vue';
@@ -42,12 +43,8 @@ const router = createRouter({
         {
           path: 'config',
           name: 'config',
-          component: PlaceholderView,
-          meta: {
-            title: 'FTP 配置',
-            milestone: 'M2',
-            description: '可视化管理常用 ProFTPD 参数（被动端口段、中文编码、主目录锁定等）与服务重载。',
-          },
+          component: ConfigView,
+          meta: { title: 'FTP 配置' },
         },
         {
           path: 'settings',

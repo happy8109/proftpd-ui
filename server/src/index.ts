@@ -9,6 +9,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { AUTH_COOKIE_NAME, authRoutes } from './routes/auth.js';
+import { proftpdRoutes } from './routes/proftpd.js';
 import { settingsRoutes } from './routes/settings.js';
 import { store } from './services/store.js';
 
@@ -65,6 +66,7 @@ async function buildServer() {
 
   await app.register(authRoutes);
   await app.register(settingsRoutes);
+  await app.register(proftpdRoutes);
 
   // Serve built Vue 3 frontend in production / single-process deployment
   if (fs.existsSync(WEB_DIST_DIR)) {
