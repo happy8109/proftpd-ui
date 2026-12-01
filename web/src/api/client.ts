@@ -77,6 +77,27 @@ export interface ProftpdConfigResponse {
   structured: StructuredProftpdConfig;
 }
 
+export interface VirtualUser {
+  username: string;
+  disabled: boolean;
+  uid: number;
+  gid: number;
+  note: string;
+  homedir: string;
+  shell: string;
+}
+
+export type LimitPreset = 'full' | 'upload_no_delete' | 'read_only';
+
+export interface DirectoryLimitRule {
+  id: string;
+  directory: string;
+  preset: LimitPreset;
+  targetType: 'all' | 'users';
+  users: string[];
+  note: string;
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -144,5 +165,52 @@ export const api = {
     request<{ ok: boolean; output?: string }>('/api/proftpd/action', {
       method: 'POST',
       body: JSON.stringify({ action }),
+    }),
+
+  getUsers: () =>
+    request<{
+      users: VirtualUser[];
+      defaultUid: number;
+      defaultGid: number;
+      allowedRoots: string[];
+    }>('/api/users'),
+  createUser: (payload: {
+    username: string;
+    password: string;
+    homedir: string;
+    note?: string;
+    uid?: number;
+    gid?: number;
+    createHomeDir?: boolean;
+  }) =>
+    request<{ ok: boolean; user: VirtualUser }>('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateUser: (
+    username: string,
+    payload: {
+      password?: string;
+      homedir?: string;
+      note?: string;
+      uid?: number;
+      gid?: number;
+      disabled?: boolean;
+    }
+  ) =>
+    request<{ ok: boolean; user: VirtualUser }>(`/api/users/${encodeURIComponent(username)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteUser: (username: string) =>
+    request<{ ok: boolean }>(`/api/users/${encodeURIComponent(username)}`, {
+      method: 'DELETE',
+    }),
+
+  getLimits: () => request<{ limitsPath: string; rules: DirectoryLimitRule[] }>('/api/limits'),
+  saveLimits: (rules: DirectoryLimitRule[]) =>
+    request<{ ok: boolean; limitsPath: string; rules: DirectoryLimitRule[] }>('/api/limits', {
+      method: 'PUT',
+      body: JSON.stringify({ rules }),
     }),
 };

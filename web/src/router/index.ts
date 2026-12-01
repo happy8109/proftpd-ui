@@ -5,6 +5,7 @@ import ConfigView from '../views/ConfigView.vue';
 import LoginView from '../views/LoginView.vue';
 import PlaceholderView from '../views/PlaceholderView.vue';
 import SettingsView from '../views/SettingsView.vue';
+import UsersView from '../views/UsersView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -33,12 +34,8 @@ const router = createRouter({
         {
           path: 'users',
           name: 'users',
-          component: PlaceholderView,
-          meta: {
-            title: '用户与权限',
-            milestone: 'M3',
-            description: '管理 ProFTPD 虚拟用户账号与目录访问权限（完全控制 / 仅上传 / 只读）。',
-          },
+          component: UsersView,
+          meta: { title: '用户与权限' },
         },
         {
           path: 'config',
