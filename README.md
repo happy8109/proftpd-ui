@@ -71,6 +71,7 @@ proftpd-ui/
 │   │   └── views/                 # Files / Users / Config / IpAcl / AuditLogs / Settings / Login
 │   └── package.json
 ├── data/                          # 运行时凭据、设置与审计日志（已加入 .gitignore）
+├── .env.example                   # 环境变量配置文件模板（复制为 .env 使用）
 ├── package.json                   # 根目录快捷脚本
 └── README.md
 ```
@@ -90,10 +91,13 @@ proftpd-ui/
 # 1. 安装前后端依赖
 npm run install:all
 
-# 2. 构建后端与前端
+# 2. （可选）复制配置文件以自定义监听端口等参数
+cp .env.example .env
+
+# 3. 构建后端与前端
 npm run build
 
-# 3. 启动服务（单进程监听 3001 端口）
+# 4. 启动服务（单进程监听 .env 中的 PORT，默认 3001）
 npm start
 ```
 
@@ -137,12 +141,19 @@ sudo systemctl status proftpd-ui
 
 ---
 
-## 环境变量说明
+## 配置与环境变量
+
+可通过项目根目录下的 `.env` 文件进行配置（从 `.env.example` 复制修改后重启服务即可生效；`systemd` 或命令行传入的环境变量优先级高于 `.env`）：
+
+```bash
+cp .env.example .env
+# 例如修改端口为 8080：将 .env 中的 PORT=3001 改为 PORT=8080
+```
 
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `PORT` | `3001` | Web 服务监听端口 |
-| `HOST` | `0.0.0.0` | Web 服务监听地址 |
+| `HOST` | `0.0.0.0` | Web 服务监听地址（仅限本机访问可设为 `127.0.0.1`） |
 | `PROFTPD_UI_DATA_DIR` | `<root>/data` | 认证、设置与审计日志存储目录 |
 | `LOG_LEVEL` | `info` | Fastify 日志级别 |
 | `ADMIN_INIT_USERNAME` | `admin` | 首次启动预置管理员用户名（配合下项使用） |
