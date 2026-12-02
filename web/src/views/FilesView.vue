@@ -180,11 +180,12 @@ async function handleEntryClick(entry: FileEntry) {
   }
 }
 
-async function handleMkdir() {
-  const name = window.prompt('请输入新文件夹名称：');
+async function handleMkdir(targetParent?: string) {
+  const parent = targetParent || currentPath.value;
+  const name = window.prompt(`在 ${parent} 下新建文件夹名称：`);
   if (!name?.trim()) return;
   try {
-    await api.mkdir(currentPath.value, name.trim());
+    await api.mkdir(parent, name.trim());
     showOk(`已创建文件夹 “${name.trim()}”`);
     refreshTree();
     await loadDir(currentPath.value);
@@ -320,12 +321,16 @@ function openPermissions(entry: FileEntry) {
   permOpen.value = true;
 }
 
-function openCurrentDirPermissions() {
-  if (!currentPath.value) return;
-  permTargetPath.value = currentPath.value;
+function openDirPermissions(dirPath: string) {
+  if (!dirPath) return;
+  permTargetPath.value = dirPath;
   permIsDirectory.value = true;
   permInitialMode.value = '775';
   permOpen.value = true;
+}
+
+function openCurrentDirPermissions() {
+  openDirPermissions(currentPath.value);
 }
 
 async function onPermissionsSaved(msg: string) {
@@ -352,11 +357,14 @@ async function onPermissionsSaved(msg: string) {
     </button>
   </div>
 
-  <!-- Dual-Pane Explorer Layout -->
-  <div v-else class="flex flex-col lg:flex-row gap-4 items-start">
-    <!-- Left Panel: Directory Tree -->
-    <aside class="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+  <!-- Unified Single-Card File Explorer -->
+  <section
+    v-else
+    class="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col lg:flex-row min-h-[540px]"
+  >
+    <!-- Left Pane: Integrated Directory Tree -->
+    <div class="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/40 flex flex-col">
+      <div class="px-3.5 py-3 border-b border-slate-200/80 flex items-center justify-between">
         <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
           <FolderTree class="w-3.5 h-3.5 text-blue-600" />
           <span>目录结构</span>
@@ -371,7 +379,7 @@ async function onPermissionsSaved(msg: string) {
         </button>
       </div>
 
-      <div class="p-2 max-h-[calc(100vh-12rem)] overflow-y-auto">
+      <div class="p-2 flex-1 max-h-[calc(100vh-12rem)] overflow-y-auto">
         <div v-if="allowedRoots.length === 0" class="text-xs text-slate-400 py-4 text-center">
           加载目录树中...
         </div>
@@ -382,13 +390,16 @@ async function onPermissionsSaved(msg: string) {
           :path="root"
           :selected-path="currentPath"
           :default-expanded="true"
+          :show-actions="true"
           @select="loadDir($event)"
+          @permissions="openDirPermissions($event)"
+          @mkdir="handleMkdir($event)"
         />
       </div>
-    </aside>
+    </div>
 
-    <!-- Right Panel: Path Bar + Toolbar + File List (Zero Layout Shift) -->
-    <section class="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200 overflow-hidden">
+    <!-- Right Pane: Path Bar + Toolbar + File List (Zero Layout Shift) -->
+    <div class="flex-1 min-w-0 flex flex-col">
       <!-- Integrated Path & Actions Header -->
       <div class="px-4 py-3 border-b border-slate-200 space-y-2.5 bg-slate-50/40">
         <!-- Row 1: Path Navigation -->
@@ -500,7 +511,7 @@ async function onPermissionsSaved(msg: string) {
               <button
                 type="button"
                 class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
-                @click="handleMkdir"
+                @click="handleMkdir()"
               >
                 <FolderPlus class="w-3.5 h-3.5" />
                 <span>新建文件夹</span>
@@ -660,7 +671,7 @@ async function onPermissionsSaved(msg: string) {
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
 
     <!-- Floating Top-Right Feedback Toast (Zero Layout Shift!) -->
     <div
@@ -793,5 +804,5 @@ async function onPermissionsSaved(msg: string) {
       @close="permOpen = false"
       @saved="onPermissionsSaved"
     />
-  </div>
+  </section>
 </template>

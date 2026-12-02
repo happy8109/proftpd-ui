@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronRight, Folder, FolderOpen, Loader2 } from 'lucide-vue-next';
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Loader2,
+  Shield,
+} from 'lucide-vue-next';
 import { onMounted, ref, watch } from 'vue';
 import { api } from '../api/client';
 
@@ -12,10 +20,13 @@ const props = defineProps<{
   disabledPaths?: string[];
   depth?: number;
   defaultExpanded?: boolean;
+  showActions?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'select', path: string): void;
+  (e: 'permissions', path: string): void;
+  (e: 'mkdir', path: string): void;
 }>();
 
 const expanded = ref(false);
@@ -65,7 +76,6 @@ function handleSelect() {
   emit('select', props.path);
 }
 
-// Auto-expand when defaultExpanded is set or when selectedPath is a descendant of this node
 onMounted(() => {
   if (
     props.defaultExpanded ||
@@ -92,14 +102,14 @@ watch(
 <template>
   <div>
     <div
-      class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-sm transition-colors select-none"
+      class="group flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-sm transition-colors select-none"
       :style="{ paddingLeft: `${(depth || 0) * 14 + 6}px` }"
       :class="[
         isDisabled(path)
           ? 'opacity-40 cursor-not-allowed'
           : selectedPath === path
             ? 'bg-blue-50 text-blue-700 font-medium cursor-pointer'
-            : 'text-slate-700 hover:bg-slate-100 cursor-pointer',
+            : 'text-slate-700 hover:bg-slate-200/60 cursor-pointer',
       ]"
       @click="handleSelect"
     >
@@ -124,7 +134,30 @@ watch(
         :class="selectedPath === path ? 'text-blue-600' : 'text-amber-500'"
       />
 
-      <span class="truncate" :title="path">{{ name }}</span>
+      <span class="truncate flex-1" :title="path">{{ name }}</span>
+
+      <!-- Quick per-folder actions on hover -->
+      <div
+        v-if="showActions"
+        class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+      >
+        <button
+          type="button"
+          class="p-1 text-slate-400 hover:text-blue-600 hover:bg-white rounded"
+          title="在此目录新建子文件夹"
+          @click.stop="emit('mkdir', path)"
+        >
+          <FolderPlus class="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          class="p-1 text-slate-400 hover:text-blue-600 hover:bg-white rounded"
+          title="设置此目录访问权限"
+          @click.stop="emit('permissions', path)"
+        >
+          <Shield class="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
 
     <div v-if="expanded && loaded">
@@ -136,7 +169,10 @@ watch(
         :selected-path="selectedPath"
         :disabled-paths="disabledPaths"
         :depth="(depth || 0) + 1"
+        :show-actions="showActions"
         @select="emit('select', $event)"
+        @permissions="emit('permissions', $event)"
+        @mkdir="emit('mkdir', $event)"
       />
       <div
         v-if="children.length === 0"
