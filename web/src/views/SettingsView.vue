@@ -6,11 +6,10 @@ import {
   Plug,
   Save,
   Shield,
-  Trash2,
   XCircle,
 } from 'lucide-vue-next';
 import { onMounted, reactive, ref } from 'vue';
-import { api, type AuditLogEntry, type ConnectionTestResult, type PublicAppSettings } from '../api/client';
+import { api, type ConnectionTestResult, type PublicAppSettings } from '../api/client';
 
 const loading = ref(true);
 const saving = ref(false);
@@ -19,12 +18,6 @@ const showAdvanced = ref(false);
 const saveMessage = ref('');
 const saveError = ref('');
 const testResult = ref<ConnectionTestResult | null>(null);
-const auditLogs = ref<AuditLogEntry[]>([]);
-const logPage = ref(1);
-const logPageSize = 15;
-const logTotal = ref(0);
-const logTotalPages = ref(1);
-const clearingLogs = ref(false);
 
 const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' });
 const pwdMsg = ref('');
@@ -73,31 +66,11 @@ function applySettings(data: PublicAppSettings) {
   form.defaultGid = data.defaultGid;
 }
 
-async function loadAuditLogs(page = logPage.value) {
-  const res = await api.getAuditLogs(page, logPageSize);
-  auditLogs.value = res.logs;
-  logPage.value = res.page;
-  logTotal.value = res.total;
-  logTotalPages.value = res.totalPages;
-}
-
-async function handleClearLogs() {
-  if (!window.confirm('确认清空全部操作日志吗？此操作无法撤销。')) return;
-  clearingLogs.value = true;
-  try {
-    await api.clearAuditLogs();
-    await loadAuditLogs(1);
-  } finally {
-    clearingLogs.value = false;
-  }
-}
-
 async function loadAll() {
   loading.value = true;
   try {
     const settings = await api.getSettings();
     applySettings(settings);
-    await loadAuditLogs(1);
   } finally {
     loading.value = false;
   }
@@ -137,7 +110,6 @@ async function handleSave() {
     const updated = await api.saveSettings(buildPayload());
     applySettings(updated);
     saveMessage.value = '设置已保存';
-    await loadAuditLogs(1);
   } catch (err) {
     saveError.value = err instanceof Error ? err.message : '保存失败';
   } finally {
@@ -150,7 +122,6 @@ async function handleTest() {
   testResult.value = null;
   try {
     testResult.value = await api.testConnection(buildPayload());
-    await loadAuditLogs(1);
   } catch (err) {
     testResult.value = {
       ok: false,
@@ -180,10 +151,6 @@ async function handleChangePassword() {
   } finally {
     changingPwd.value = false;
   }
-}
-
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString('zh-CN', { hour12: false });
 }
 </script>
 
@@ -453,83 +420,6 @@ function formatTime(iso: string) {
       </form>
       <div v-if="pwdMsg" class="mt-2 text-sm text-emerald-600">{{ pwdMsg }}</div>
       <div v-if="pwdErr" class="mt-2 text-sm text-red-600">{{ pwdErr }}</div>
-    </section>
-
-    <!-- Audit Logs Card -->
-    <section class="bg-white rounded-xl border border-slate-200 p-6">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <h2 class="text-base font-semibold text-slate-800">近期操作日志</h2>
-          <span class="text-xs text-slate-400">共 {{ logTotal }} 条</span>
-        </div>
-        <button
-          type="button"
-          :disabled="clearingLogs || logTotal === 0"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-40 rounded-lg transition-colors"
-          @click="handleClearLogs"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-          <span>{{ clearingLogs ? '清空中...' : '清空日志' }}</span>
-        </button>
-      </div>
-
-      <div v-if="auditLogs.length === 0" class="text-sm text-slate-400 py-4 text-center">暂无日志记录</div>
-      <template v-else>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-left text-xs text-slate-500 border-b border-slate-200">
-                <th class="py-2 pr-4 font-medium">时间</th>
-                <th class="py-2 pr-4 font-medium">操作人</th>
-                <th class="py-2 pr-4 font-medium">来源 IP</th>
-                <th class="py-2 pr-4 font-medium">动作</th>
-                <th class="py-2 pr-4 font-medium">详情</th>
-                <th class="py-2 font-medium">结果</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="(log, idx) in auditLogs" :key="idx">
-                <td class="py-2 pr-4 text-xs text-slate-500 whitespace-nowrap">{{ formatTime(log.timestamp) }}</td>
-                <td class="py-2 pr-4 text-slate-700 whitespace-nowrap">{{ log.actor }}</td>
-                <td class="py-2 pr-4 font-mono text-xs text-slate-500 whitespace-nowrap">{{ log.ip || '-' }}</td>
-                <td class="py-2 pr-4 font-mono text-xs text-slate-600 whitespace-nowrap">{{ log.action }}</td>
-                <td class="py-2 pr-4 text-slate-700">{{ log.detail }}</td>
-                <td class="py-2 whitespace-nowrap">
-                  <span
-                    class="inline-block px-2 py-0.5 text-xs rounded-full"
-                    :class="log.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'"
-                  >
-                    {{ log.ok ? '成功' : '失败' }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Pagination -->
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>第 {{ logPage }} / {{ logTotalPages }} 页（每页 {{ logPageSize }} 条）</span>
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              :disabled="logPage <= 1"
-              class="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
-              @click="loadAuditLogs(logPage - 1)"
-            >
-              上一页
-            </button>
-            <button
-              type="button"
-              :disabled="logPage >= logTotalPages"
-              class="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
-              @click="loadAuditLogs(logPage + 1)"
-            >
-              下一页
-            </button>
-          </div>
-        </div>
-      </template>
     </section>
   </div>
 </template>

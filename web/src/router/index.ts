@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { api } from '../api/client';
 import AppLayout from '../layouts/AppLayout.vue';
+import AuditLogsView from '../views/AuditLogsView.vue';
 import ConfigView from '../views/ConfigView.vue';
 import FilesView from '../views/FilesView.vue';
 import IpAclView from '../views/IpAclView.vue';
@@ -45,6 +46,12 @@ const router = createRouter({
           name: 'ip-acl',
           component: IpAclView,
           meta: { title: '黑白名单' },
+        },
+        {
+          path: 'audit-logs',
+          name: 'audit-logs',
+          component: AuditLogsView,
+          meta: { title: '操作日志' },
         },
         {
           path: 'settings',
