@@ -431,65 +431,101 @@ async function onPermissionsSaved(msg: string) {
           </div>
         </div>
 
-        <!-- Row 2: Search & Actions -->
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="relative">
-            <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="筛选当前目录..."
-              class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+        <!-- Row 2: Fixed-height Search & Actions (seamlessly switches to Batch Actions without layout shift) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 min-h-[30px]">
+          <template v-if="selectedPaths.length > 0">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg">
+                已选择 {{ selectedPaths.length }} 项
+              </span>
+              <button
+                type="button"
+                class="text-xs text-slate-500 hover:text-slate-800"
+                @click="selectedPaths = []"
+              >
+                取消选择
+              </button>
+            </div>
 
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <input
-              ref="fileInputRef"
-              type="file"
-              multiple
-              class="hidden"
-              @change="handleUploadChange"
-            />
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+                @click="openMoveModal(selectedPaths)"
+              >
+                <FolderInput class="w-3.5 h-3.5" />
+                <span>移动到...</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors"
+                @click="handleDelete(selectedPaths)"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+                <span>批量删除</span>
+              </button>
+            </div>
+          </template>
 
-            <button
-              type="button"
-              :disabled="uploading"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
-              @click="triggerUpload"
-            >
-              <Upload class="w-3.5 h-3.5" />
-              <span>{{ uploading ? `上传中 ${uploadProgress}%` : '上传文件' }}</span>
-            </button>
+          <template v-else>
+            <div class="relative">
+              <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                v-model="searchQuery"
+                type="text"
+                placeholder="筛选当前目录..."
+                class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
 
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
-              @click="handleMkdir"
-            >
-              <FolderPlus class="w-3.5 h-3.5" />
-              <span>新建文件夹</span>
-            </button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <input
+                ref="fileInputRef"
+                type="file"
+                multiple
+                class="hidden"
+                @change="handleUploadChange"
+              />
 
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
-              @click="handleTouch"
-            >
-              <FilePlus class="w-3.5 h-3.5" />
-              <span>新建文件</span>
-            </button>
+              <button
+                type="button"
+                :disabled="uploading"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
+                @click="triggerUpload"
+              >
+                <Upload class="w-3.5 h-3.5" />
+                <span>{{ uploading ? `上传中 ${uploadProgress}%` : '上传文件' }}</span>
+              </button>
 
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
-              title="查看或修改当前目录的访问权限"
-              @click="openCurrentDirPermissions"
-            >
-              <Shield class="w-3.5 h-3.5 text-blue-600" />
-              <span>目录权限</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                @click="handleMkdir"
+              >
+                <FolderPlus class="w-3.5 h-3.5" />
+                <span>新建文件夹</span>
+              </button>
+
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                @click="handleTouch"
+              >
+                <FilePlus class="w-3.5 h-3.5" />
+                <span>新建文件</span>
+              </button>
+
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+                title="查看或修改当前目录的访问权限"
+                @click="openCurrentDirPermissions"
+              >
+                <Shield class="w-3.5 h-3.5 text-blue-600" />
+                <span>目录权限</span>
+              </button>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -625,39 +661,6 @@ async function onPermissionsSaved(msg: string) {
         </table>
       </div>
     </section>
-
-    <!-- Floating Bottom Batch Action Bar (Zero Layout Shift!) -->
-    <div
-      v-if="selectedPaths.length > 0"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-xl border border-slate-700 text-sm"
-    >
-      <span class="text-xs sm:text-sm font-medium pl-1">已选 {{ selectedPaths.length }} 项</span>
-      <span class="w-px h-4 bg-slate-700" />
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-full transition-colors"
-        @click="openMoveModal(selectedPaths)"
-      >
-        <FolderInput class="w-3.5 h-3.5" />
-        <span>移动到...</span>
-      </button>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-red-600/90 hover:bg-red-500 text-white rounded-full transition-colors"
-        @click="handleDelete(selectedPaths)"
-      >
-        <Trash2 class="w-3.5 h-3.5" />
-        <span>批量删除</span>
-      </button>
-      <button
-        type="button"
-        class="p-1 text-slate-400 hover:text-white rounded-full"
-        title="取消选择"
-        @click="selectedPaths = []"
-      >
-        <X class="w-4 h-4" />
-      </button>
-    </div>
 
     <!-- Floating Top-Right Feedback Toast (Zero Layout Shift!) -->
     <div
