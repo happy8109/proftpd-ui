@@ -27,7 +27,7 @@ onMounted(async () => {
   try {
     const [auth, settings] = await Promise.all([api.authStatus(), api.getSettings()]);
     if (auth.username) username.value = auth.username;
-    serverHost.value = settings.mode === 'local' ? '本机部署' : settings.ssh.host || '未配置服务器';
+    serverHost.value = settings.ssh.host || '未配置服务器';
   } catch {
     // ignore
   }

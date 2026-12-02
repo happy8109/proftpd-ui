@@ -109,7 +109,7 @@ sudo systemctl enable --now proftpd-ui
 sudo systemctl status proftpd-ui
 ```
 
-4. 浏览器访问 `http://<FTP服务器IP>:3001`，在 **系统设置** 中将运行模式切换为 **本机同机部署模式** 并保存。
+4. 浏览器访问 `http://<FTP服务器IP>:3001`，在 **系统设置** 中将服务器 IP 填写为 `127.0.0.1` 并保存即可。
 
 ## 开发路线图
 

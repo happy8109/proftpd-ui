@@ -172,9 +172,9 @@ function formatTime(iso: string) {
     <section class="bg-white rounded-xl border border-slate-200 p-6">
       <div class="flex items-center justify-between mb-5">
         <div>
-          <h2 class="text-base font-semibold text-slate-800">FTP 服务器连接</h2>
+          <h2 class="text-base font-semibold text-slate-800">FTP 服务器连接 (SSH)</h2>
           <p class="text-xs text-slate-500 mt-0.5">
-            支持“远程 SSH 管理”或直接部署到 FTP 服务器上的“本机直连”模式。
+            远程管理填写服务器 IP（如 <span class="font-mono">192.168.9.138</span>）；同机部署直接填写 <span class="font-mono">127.0.0.1</span> 即可。
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -199,36 +199,13 @@ function formatTime(iso: string) {
         </div>
       </div>
 
-      <!-- Run Mode Selector -->
-      <div class="mb-4 flex items-center gap-3">
-        <span class="text-sm font-medium text-slate-700">运行模式：</span>
-        <div class="inline-flex bg-slate-100 p-1 rounded-lg">
-          <button
-            type="button"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors"
-            :class="form.mode === 'ssh' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-            @click="form.mode = 'ssh'"
-          >
-            远程 SSH 模式
-          </button>
-          <button
-            type="button"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors"
-            :class="form.mode === 'local' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-            @click="form.mode = 'local'"
-          >
-            本机同机部署模式
-          </button>
-        </div>
-      </div>
-
-      <div v-if="form.mode === 'ssh'" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">服务器 IP / 主机名</label>
           <input
             v-model="form.ssh.host"
             type="text"
-            placeholder="例如 192.168.9.138"
+            placeholder="例如 192.168.9.138 或 127.0.0.1"
             class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
@@ -251,7 +228,7 @@ function formatTime(iso: string) {
         </div>
       </div>
 
-      <div v-if="form.mode === 'ssh'" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">认证方式</label>
           <select
