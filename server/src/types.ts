@@ -64,6 +64,7 @@ export interface SshConfig {
 export interface ProftpdPaths {
   customConf: string;
   limitsConf: string;
+  ipAclConf: string;
   passwdFile: string;
   groupFile: string;
   proftpdBin: string;

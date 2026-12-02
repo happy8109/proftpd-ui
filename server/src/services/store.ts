@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   paths: {
     customConf: '/etc/proftpd/conf.d/custom.conf',
     limitsConf: '/etc/proftpd/conf.d/ui-limits.conf',
+    ipAclConf: '/etc/proftpd/conf.d/ui-ip-acl.conf',
     passwdFile: '/etc/proftpd/ftpd.passwd',
     groupFile: '/etc/proftpd/ftpd.group',
     proftpdBin: '/usr/sbin/proftpd',

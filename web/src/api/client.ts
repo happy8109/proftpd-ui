@@ -77,6 +77,19 @@ export interface ProftpdConfigResponse {
   structured: StructuredProftpdConfig;
 }
 
+export type IpAclMode = 'disabled' | 'whitelist' | 'blacklist';
+
+export interface IpAclEntry {
+  target: string;
+  note: string;
+}
+
+export interface IpAclResponse {
+  ipAclPath: string;
+  mode: IpAclMode;
+  entries: IpAclEntry[];
+}
+
 export interface VirtualUser {
   username: string;
   disabled: boolean;
@@ -209,6 +222,12 @@ export const api = {
     request<{ ok: boolean; output?: string }>('/api/proftpd/action', {
       method: 'POST',
       body: JSON.stringify({ action }),
+    }),
+  getIpAcl: () => request<IpAclResponse>('/api/proftpd/ip-acl'),
+  saveIpAcl: (payload: { mode: IpAclMode; entries: IpAclEntry[] }) =>
+    request<IpAclResponse & { ok: boolean }>('/api/proftpd/ip-acl', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
 
   getUsers: () =>
