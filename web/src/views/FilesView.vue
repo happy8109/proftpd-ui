@@ -114,6 +114,11 @@ function refreshTree() {
   treeVersion.value += 1;
 }
 
+async function refreshAll() {
+  refreshTree();
+  await loadDir(currentPath.value);
+}
+
 async function loadDir(targetPath?: string) {
   loading.value = true;
   notConfigured.value = false;
@@ -364,19 +369,11 @@ async function onPermissionsSaved(msg: string) {
   >
     <!-- Left Pane: Integrated Directory Tree -->
     <div class="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/40 flex flex-col">
-      <div class="px-3.5 py-3 border-b border-slate-200/80 flex items-center justify-between">
+      <div class="px-3.5 py-3 border-b border-slate-200/80 flex items-center">
         <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
           <FolderTree class="w-3.5 h-3.5 text-blue-600" />
           <span>目录结构</span>
         </div>
-        <button
-          type="button"
-          class="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-200/60"
-          title="刷新目录树"
-          @click="refreshTree"
-        >
-          <RefreshCw class="w-3.5 h-3.5" />
-        </button>
       </div>
 
       <div class="p-2 flex-1 max-h-[calc(100vh-12rem)] overflow-y-auto">
@@ -417,8 +414,8 @@ async function onPermissionsSaved(msg: string) {
           <button
             type="button"
             class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 shrink-0"
-            title="刷新当前目录"
-            @click="loadDir(currentPath)"
+            title="刷新目录树与当前列表"
+            @click="refreshAll"
           >
             <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
           </button>
