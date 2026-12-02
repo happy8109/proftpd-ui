@@ -75,6 +75,12 @@ export interface StructuredProftpdConfig {
   passivePortStart: number | null;
   passivePortEnd: number | null;
   maxClients: number | null;
+  disableReverseDNS: boolean;
+  disableDelayEngine: boolean;
+  allowStoreRestart: boolean;
+  disableWtmpLog: boolean;
+  maxInstances: number | null;
+  timeoutIdle: number | null;
   umask: string;
   requireValidShell: boolean;
 }

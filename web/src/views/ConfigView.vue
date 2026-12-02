@@ -10,6 +10,7 @@ import {
   Save,
   Settings,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-vue-next';
 import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -36,6 +37,12 @@ const form = reactive<StructuredProftpdConfig>({
   passivePortStart: 39000,
   passivePortEnd: 40000,
   maxClients: null,
+  disableReverseDNS: false,
+  disableDelayEngine: false,
+  allowStoreRestart: false,
+  disableWtmpLog: false,
+  maxInstances: null,
+  timeoutIdle: null,
   umask: '002 002',
   requireValidShell: false,
 });
@@ -49,8 +56,33 @@ function applyStructured(s: StructuredProftpdConfig) {
   form.passivePortStart = s.passivePortStart;
   form.passivePortEnd = s.passivePortEnd;
   form.maxClients = s.maxClients;
+  form.disableReverseDNS = s.disableReverseDNS;
+  form.disableDelayEngine = s.disableDelayEngine;
+  form.allowStoreRestart = s.allowStoreRestart;
+  form.disableWtmpLog = s.disableWtmpLog;
+  form.maxInstances = s.maxInstances;
+  form.timeoutIdle = s.timeoutIdle;
   form.umask = s.umask;
   form.requireValidShell = s.requireValidShell;
+}
+
+function applyLanPreset() {
+  form.disableReverseDNS = true;
+  form.disableDelayEngine = true;
+  form.allowStoreRestart = true;
+  form.disableWtmpLog = true;
+  form.disableIPv6 = true;
+  form.windowsEncoding = true;
+  if (!form.maxInstances || form.maxInstances < 100) {
+    form.maxInstances = 100;
+  }
+  if (!form.timeoutIdle) {
+    form.timeoutIdle = 300;
+  }
+  feedback.value = {
+    type: 'ok',
+    text: '已预填局域网优化参数（关闭反向 DNS、关闭登录延迟、开启断点续传、关闭 wtmp、MaxInstances=100、TimeoutIdle=300），请点击「保存并生效」应用。',
+  };
 }
 
 async function loadData() {
@@ -88,6 +120,8 @@ async function saveStructured() {
         passivePortStart: form.passivePortStart ? Number(form.passivePortStart) : null,
         passivePortEnd: form.passivePortEnd ? Number(form.passivePortEnd) : null,
         maxClients: form.maxClients ? Number(form.maxClients) : null,
+        maxInstances: form.maxInstances ? Number(form.maxInstances) : null,
+        timeoutIdle: form.timeoutIdle ? Number(form.timeoutIdle) : null,
       },
     });
     rawConfig.value = res.raw;
@@ -244,22 +278,32 @@ async function runAction(action: 'test' | 'reload' | 'restart') {
 
     <!-- Common Settings Form -->
     <section v-if="status.ok" class="bg-white rounded-xl border border-slate-200 p-6">
-      <div class="flex items-center justify-between mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h2 class="text-base font-semibold text-slate-800">常用配置</h2>
           <p class="text-xs text-slate-500 mt-0.5">
             配置文件：<span class="font-mono">{{ configPath }}</span>（保存时自动备份并校验语法）
           </p>
         </div>
-        <button
-          type="button"
-          :disabled="saving"
-          class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
-          @click="saveStructured"
-        >
-          <Save class="w-4 h-4" />
-          <span>{{ saving ? '保存并校验中...' : '保存并生效' }}</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+            @click="applyLanPreset"
+          >
+            <Sparkles class="w-3.5 h-3.5" />
+            <span>一键填充局域网优化</span>
+          </button>
+          <button
+            type="button"
+            :disabled="saving"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
+            @click="saveStructured"
+          >
+            <Save class="w-4 h-4" />
+            <span>{{ saving ? '保存并校验中...' : '保存并生效' }}</span>
+          </button>
+        </div>
       </div>
 
       <div class="divide-y divide-slate-100">
@@ -322,6 +366,33 @@ async function runAction(action: 'test' | 'reload' | 'restart') {
           <input v-model="form.disableIPv6" type="checkbox" class="w-4 h-4 accent-blue-600 cursor-pointer" />
         </div>
 
+        <!-- Disable Reverse DNS -->
+        <div class="py-4 flex items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium text-slate-800">关闭反向 DNS 解析 (UseReverseDNS off)</div>
+            <div class="text-xs text-slate-500 mt-0.5">无互联网局域网必选：避免客户端建连时等待外网 DNS 超时卡顿 5–15 秒</div>
+          </div>
+          <input v-model="form.disableReverseDNS" type="checkbox" class="w-4 h-4 accent-blue-600 cursor-pointer" />
+        </div>
+
+        <!-- Disable DelayEngine -->
+        <div class="py-4 flex items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium text-slate-800">关闭登录防时序延迟 (DelayEngine off)</div>
+            <div class="text-xs text-slate-500 mt-0.5">内网可信环境推荐开启：消除 Windows 资源管理器频繁短连接的额外延迟</div>
+          </div>
+          <input v-model="form.disableDelayEngine" type="checkbox" class="w-4 h-4 accent-blue-600 cursor-pointer" />
+        </div>
+
+        <!-- AllowStoreRestart -->
+        <div class="py-4 flex items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium text-slate-800">允许断点续传 (AllowStoreRestart)</div>
+            <div class="text-xs text-slate-500 mt-0.5">大文件上传中途因网络抖动中断时，支持客户端从断点继续传输</div>
+          </div>
+          <input v-model="form.allowStoreRestart" type="checkbox" class="w-4 h-4 accent-blue-600 cursor-pointer" />
+        </div>
+
         <!-- MaxClients -->
         <div class="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -347,11 +418,35 @@ async function runAction(action: 'test' | 'reload' | 'restart') {
         >
           <ChevronDown v-if="showAdvanced" class="w-4 h-4" />
           <ChevronRight v-else class="w-4 h-4" />
-          <span>高级设置（Umask、Shell 校验、原始配置文件）</span>
+          <span>高级设置（连接池与超时、Umask、Shell 校验、原始配置文件）</span>
         </button>
 
         <div v-if="showAdvanced" class="mt-4 space-y-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">
+                最大服务进程数 (MaxInstances)
+              </label>
+              <input
+                v-model.number="form.maxInstances"
+                type="number"
+                min="1"
+                placeholder="默认 30（多用户建议 100）"
+                class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">
+                空闲连接超时秒数 (TimeoutIdle)
+              </label>
+              <input
+                v-model.number="form.timeoutIdle"
+                type="number"
+                min="10"
+                placeholder="默认 1200（内网建议 300）"
+                class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+            </div>
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">默认文件掩码 (Umask)</label>
               <input
@@ -362,6 +457,13 @@ async function runAction(action: 'test' | 'reload' | 'restart') {
               />
             </div>
             <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200">
+              <div>
+                <div class="text-xs font-medium text-slate-700">关闭系统 wtmp 登录日志 (WtmpLog off)</div>
+                <div class="text-[11px] text-slate-400">虚拟用户模式建议关闭</div>
+              </div>
+              <input v-model="form.disableWtmpLog" type="checkbox" class="w-4 h-4 accent-blue-600" />
+            </div>
+            <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200 sm:col-span-2">
               <div>
                 <div class="text-xs font-medium text-slate-700">校验有效 Shell (RequireValidShell)</div>
                 <div class="text-[11px] text-slate-400">虚拟用户模式需保持关闭</div>

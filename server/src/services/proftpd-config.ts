@@ -7,6 +7,12 @@ export interface StructuredProftpdConfig {
   passivePortStart: number | null;
   passivePortEnd: number | null;
   maxClients: number | null;
+  disableReverseDNS: boolean;
+  disableDelayEngine: boolean;
+  allowStoreRestart: boolean;
+  disableWtmpLog: boolean;
+  maxInstances: number | null;
+  timeoutIdle: number | null;
   umask: string;
   requireValidShell: boolean;
 }
@@ -33,6 +39,14 @@ export function parseCustomConf(raw: string): StructuredProftpdConfig {
   let langEngine = false;
   let useEncoding = 'utf-8 gbk';
   let hasUseEncoding = false;
+
+  // LAN optimization directives (default reflect ProFTPD global defaults if absent)
+  let useReverseDNS = true;
+  let delayEngine = true;
+  let allowStoreRestart = false;
+  let wtmpLog = true;
+  let maxInstances: number | null = null;
+  let timeoutIdle: number | null = null;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -84,6 +98,32 @@ export function parseCustomConf(raw: string): StructuredProftpdConfig {
         hasUseEncoding = true;
         useEncoding = value;
         break;
+      case 'usereversedns':
+        useReverseDNS = parseOnOff(value, true);
+        break;
+      case 'delayengine':
+        delayEngine = parseOnOff(value, true);
+        break;
+      case 'allowstorerestart':
+        allowStoreRestart = parseOnOff(value, false);
+        break;
+      case 'wtmplog':
+        wtmpLog = parseOnOff(value, true);
+        break;
+      case 'maxinstances': {
+        const num = Number(value.split(/\s+/)[0]);
+        if (Number.isInteger(num) && num > 0) {
+          maxInstances = num;
+        }
+        break;
+      }
+      case 'timeoutidle': {
+        const num = Number(value.split(/\s+/)[0]);
+        if (Number.isInteger(num) && num > 0) {
+          timeoutIdle = num;
+        }
+        break;
+      }
     }
   }
 
@@ -96,6 +136,12 @@ export function parseCustomConf(raw: string): StructuredProftpdConfig {
     passivePortStart,
     passivePortEnd,
     maxClients,
+    disableReverseDNS: !useReverseDNS,
+    disableDelayEngine: !delayEngine,
+    allowStoreRestart,
+    disableWtmpLog: !wtmpLog,
+    maxInstances,
+    timeoutIdle,
     umask,
     requireValidShell,
   };
@@ -112,14 +158,12 @@ function upsertDirective(lines: string[], directive: string, newLine: string | n
         out.push(newLine);
         replaced = true;
       }
-      // Drop duplicate or removed directives
       continue;
     }
     out.push(line);
   }
 
   if (!replaced && newLine !== null) {
-    // Insert near the top (before <IfModule> blocks if any)
     const blockIdx = out.findIndex((l) => l.trim().startsWith('<'));
     if (blockIdx >= 0) {
       out.splice(blockIdx, 0, newLine);
@@ -152,7 +196,6 @@ export function applyStructuredToRaw(
   existingRaw: string,
   config: StructuredProftpdConfig
 ): string {
-  // Validate inputs
   if (config.passivePortStart !== null || config.passivePortEnd !== null) {
     const start = Number(config.passivePortStart);
     const end = Number(config.passivePortEnd);
@@ -171,6 +214,20 @@ export function applyStructuredToRaw(
     const max = Number(config.maxClients);
     if (!Number.isInteger(max) || max < 1 || max > 10000) {
       throw new Error('最大连接数必须为 1–10000 之间的整数');
+    }
+  }
+
+  if (config.maxInstances !== null) {
+    const maxInst = Number(config.maxInstances);
+    if (!Number.isInteger(maxInst) || maxInst < 1 || maxInst > 10000) {
+      throw new Error('最大服务进程数必须为 1–10000 之间的整数');
+    }
+  }
+
+  if (config.timeoutIdle !== null) {
+    const idle = Number(config.timeoutIdle);
+    if (!Number.isInteger(idle) || idle < 10 || idle > 86400) {
+      throw new Error('空闲超时秒数必须为 10–86400 之间的整数');
     }
   }
 
@@ -212,6 +269,36 @@ export function applyStructuredToRaw(
     lines,
     'MaxClients',
     config.maxClients !== null ? `MaxClients ${config.maxClients}` : null
+  );
+  lines = upsertDirective(
+    lines,
+    'UseReverseDNS',
+    config.disableReverseDNS ? 'UseReverseDNS off' : null
+  );
+  lines = upsertDirective(
+    lines,
+    'DelayEngine',
+    config.disableDelayEngine ? 'DelayEngine off' : null
+  );
+  lines = upsertDirective(
+    lines,
+    'AllowStoreRestart',
+    config.allowStoreRestart ? 'AllowStoreRestart on' : null
+  );
+  lines = upsertDirective(
+    lines,
+    'WtmpLog',
+    config.disableWtmpLog ? 'WtmpLog off' : null
+  );
+  lines = upsertDirective(
+    lines,
+    'MaxInstances',
+    config.maxInstances !== null ? `MaxInstances ${config.maxInstances}` : null
+  );
+  lines = upsertDirective(
+    lines,
+    'TimeoutIdle',
+    config.timeoutIdle !== null ? `TimeoutIdle ${config.timeoutIdle}` : null
   );
 
   let nextRaw = lines.join('\n').replace(/\n{3,}/g, '\n\n');
