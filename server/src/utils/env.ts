@@ -3,14 +3,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_ENV_PATH = path.resolve(__dirname, '../../../.env');
+const ROOT_DIR = path.resolve(__dirname, '../../..');
+const ROOT_ENV_PATH = path.join(ROOT_DIR, '.env');
+const ROOT_ENV_EXAMPLE_PATH = path.join(ROOT_DIR, '.env.example');
 
 /**
  * Lightweight zero-dependency .env loader.
+ * Auto-creates .env from .env.example on first run if missing.
  * Existing process.env values (e.g. from systemd or CLI) take precedence.
  */
 function loadDotEnv(envPath: string): void {
-  if (!fs.existsSync(envPath)) return;
+  if (!fs.existsSync(envPath)) {
+    const exampleCandidate = path.join(path.dirname(envPath), '.env.example');
+    const sourceExample = fs.existsSync(exampleCandidate)
+      ? exampleCandidate
+      : ROOT_ENV_EXAMPLE_PATH;
+
+    if (fs.existsSync(sourceExample)) {
+      fs.copyFileSync(sourceExample, envPath);
+      console.log(`Created default config file: ${envPath}`);
+    } else {
+      return;
+    }
+  }
+
   const content = fs.readFileSync(envPath, 'utf8');
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();

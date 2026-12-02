@@ -91,13 +91,10 @@ proftpd-ui/
 # 1. 安装前后端依赖
 npm run install:all
 
-# 2. （可选）复制配置文件以自定义监听端口等参数
-cp .env.example .env
-
-# 3. 构建后端与前端
+# 2. 构建后端与前端
 npm run build
 
-# 4. 启动服务（单进程监听 .env 中的 PORT，默认 3001）
+# 3. 启动服务（首次运行会自动从 .env.example 生成 .env，默认监听 3001）
 npm start
 ```
 
@@ -143,11 +140,10 @@ sudo systemctl status proftpd-ui
 
 ## 配置与环境变量
 
-可通过项目根目录下的 `.env` 文件进行配置（从 `.env.example` 复制修改后重启服务即可生效；`systemd` 或命令行传入的环境变量优先级高于 `.env`）：
+首次启动服务时若项目根目录下不存在 `.env`，程序会自动从 `.env.example` 复制生成一份默认 `.env`。修改 `.env` 后重启服务即可生效（`systemd` 或命令行传入的环境变量优先级高于 `.env`）：
 
 ```bash
-cp .env.example .env
-# 例如修改端口为 8080：将 .env 中的 PORT=3001 改为 PORT=8080
+# 例如修改端口为 8080：编辑 .env 将 PORT=3001 改为 PORT=8080 后重启服务
 ```
 
 | 变量名 | 默认值 | 说明 |
