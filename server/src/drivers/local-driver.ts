@@ -176,19 +176,34 @@ export class LocalDriver implements HostDriver {
   }
 
   async remove(targetPath: string, recursive = false): Promise<void> {
-    await fsp.rm(targetPath, { recursive, force: true });
+    try {
+      await fsp.rm(targetPath, { recursive, force: true });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if ((code === 'EACCES' || code === 'EPERM') && !isRunningAsRoot() && process.platform !== 'win32') {
+        const flag = recursive ? '-rf' : '-f';
+        const res = await this.exec(`rm ${flag} ${shellEscape(targetPath)}`, { sudo: true });
+        if (res.code === 0) return;
+      }
+      throw err;
+    }
   }
 
   async move(srcPath: string, destPath: string): Promise<void> {
     try {
       await fsp.rename(srcPath, destPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code === 'EXDEV') {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'EXDEV') {
         await fsp.cp(srcPath, destPath, { recursive: true });
         await fsp.rm(srcPath, { recursive: true, force: true });
-      } else {
-        throw err;
+        return;
       }
+      if ((code === 'EACCES' || code === 'EPERM') && !isRunningAsRoot() && process.platform !== 'win32') {
+        const res = await this.exec(`mv ${shellEscape(srcPath)} ${shellEscape(destPath)}`, { sudo: true });
+        if (res.code === 0) return;
+      }
+      throw err;
     }
   }
 

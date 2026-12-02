@@ -330,22 +330,44 @@ export class SshDriver implements HostDriver {
 
   async remove(targetPath: string, recursive = false): Promise<void> {
     const flag = recursive ? '-rf' : '-f';
-    const res = await this.exec(`rm ${flag} ${shellEscape(targetPath)}`);
-    if (res.code !== 0) {
-      throw new Error(res.stderr.trim() || `删除失败: ${targetPath}`);
+    const cmd = `rm ${flag} ${shellEscape(targetPath)}`;
+    const res = await this.exec(cmd);
+    if (res.code === 0) return;
+
+    const firstErr = res.stderr.trim();
+    const isPermErr = /permission denied|operation not permitted|权限不够|不允许的操作/i.test(firstErr);
+    if (isPermErr) {
+      const sudoRes = await this.exec(cmd, { sudo: true });
+      if (sudoRes.code === 0) return;
+      throw new Error(
+        `权限不够，无法删除 ${targetPath}（子目录可能由其他 FTP 账号创建）。请在「系统设置 -> 高级设置」中填写 sudo 密码或配置免密 sudo 后重试。\n原始错误：${firstErr}`
+      );
     }
+
+    throw new Error(firstErr || `删除失败: ${targetPath}`);
   }
 
   async move(srcPath: string, destPath: string): Promise<void> {
-    return this.withSftp(
-      (sftp) =>
-        new Promise<void>((resolve, reject) => {
-          sftp.rename(srcPath, destPath, (err) => {
-            if (err) reject(err);
-            else resolve();
-          });
-        })
-    );
+    try {
+      await this.withSftp(
+        (sftp) =>
+          new Promise<void>((resolve, reject) => {
+            sftp.rename(srcPath, destPath, (err) => {
+              if (err) reject(err);
+              else resolve();
+            });
+          })
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/permission denied|failure|权限不够/i.test(msg)) {
+        const res = await this.exec(`mv ${shellEscape(srcPath)} ${shellEscape(destPath)}`, {
+          sudo: true,
+        });
+        if (res.code === 0) return;
+      }
+      throw err;
+    }
   }
 
   async chmod(targetPath: string, mode: string, recursive = false): Promise<void> {
