@@ -91,7 +91,7 @@ async function handleLogout() {
         </div>
       </header>
 
-      <main class="flex-1 p-6 max-w-5xl w-full mx-auto">
+      <main class="flex-1 p-6 max-w-7xl w-full mx-auto">
         <router-view />
       </main>
     </div>

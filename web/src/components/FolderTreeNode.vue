@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Loader2 } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { api } from '../api/client';
 
 defineOptions({ name: 'FolderTreeNode' });
@@ -9,8 +9,9 @@ const props = defineProps<{
   name: string;
   path: string;
   selectedPath: string;
-  disabledPaths: string[];
+  disabledPaths?: string[];
   depth?: number;
+  defaultExpanded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,9 +24,32 @@ const loaded = ref(false);
 const children = ref<Array<{ name: string; path: string }>>([]);
 
 function isDisabled(targetPath: string): boolean {
+  if (!props.disabledPaths?.length) return false;
   return props.disabledPaths.some(
     (src) => targetPath === src || targetPath.startsWith(`${src}/`)
   );
+}
+
+async function fetchChildren() {
+  loading.value = true;
+  try {
+    const res = await api.listDirs(props.path);
+    children.value = res.dirs;
+    loaded.value = true;
+  } catch {
+    children.value = [];
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function expandNode() {
+  if (!expanded.value) {
+    expanded.value = true;
+  }
+  if (!loaded.value && !loading.value) {
+    await fetchChildren();
+  }
 }
 
 async function toggleExpand() {
@@ -33,32 +57,43 @@ async function toggleExpand() {
     expanded.value = false;
     return;
   }
-  expanded.value = true;
-  if (!loaded.value) {
-    loading.value = true;
-    try {
-      const res = await api.listDirs(props.path);
-      children.value = res.dirs;
-      loaded.value = true;
-    } catch {
-      children.value = [];
-    } finally {
-      loading.value = false;
-    }
-  }
+  await expandNode();
 }
 
 function handleSelect() {
   if (isDisabled(props.path)) return;
   emit('select', props.path);
 }
+
+// Auto-expand when defaultExpanded is set or when selectedPath is a descendant of this node
+onMounted(() => {
+  if (
+    props.defaultExpanded ||
+    (props.selectedPath && props.selectedPath.startsWith(`${props.path === '/' ? '' : props.path}/`))
+  ) {
+    expandNode();
+  }
+});
+
+watch(
+  () => props.selectedPath,
+  (nextPath) => {
+    if (
+      nextPath &&
+      nextPath.startsWith(`${props.path === '/' ? '' : props.path}/`) &&
+      !expanded.value
+    ) {
+      expandNode();
+    }
+  }
+);
 </script>
 
 <template>
   <div>
     <div
       class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-sm transition-colors select-none"
-      :style="{ paddingLeft: `${(depth || 0) * 16 + 8}px` }"
+      :style="{ paddingLeft: `${(depth || 0) * 14 + 6}px` }"
       :class="[
         isDisabled(path)
           ? 'opacity-40 cursor-not-allowed'
@@ -70,7 +105,7 @@ function handleSelect() {
     >
       <button
         type="button"
-        class="p-0.5 text-slate-400 hover:text-slate-700 rounded"
+        class="p-0.5 text-slate-400 hover:text-slate-700 rounded shrink-0"
         @click.stop="toggleExpand"
       >
         <Loader2 v-if="loading" class="w-3.5 h-3.5 animate-spin" />
@@ -89,7 +124,7 @@ function handleSelect() {
         :class="selectedPath === path ? 'text-blue-600' : 'text-amber-500'"
       />
 
-      <span class="truncate">{{ name }}</span>
+      <span class="truncate" :title="path">{{ name }}</span>
     </div>
 
     <div v-if="expanded && loaded">
@@ -106,7 +141,7 @@ function handleSelect() {
       <div
         v-if="children.length === 0"
         class="text-xs text-slate-400 py-1"
-        :style="{ paddingLeft: `${((depth || 0) + 1) * 16 + 28}px` }"
+        :style="{ paddingLeft: `${((depth || 0) + 1) * 14 + 26}px` }"
       >
         （无子文件夹）
       </div>

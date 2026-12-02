@@ -10,6 +10,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  FolderTree,
   Pencil,
   RefreshCw,
   Search,
@@ -34,8 +35,10 @@ const allowedRoots = ref<string[]>([]);
 const entries = ref<FileEntry[]>([]);
 const searchQuery = ref('');
 const selectedPaths = ref<string[]>([]);
+const treeVersion = ref(0);
 
 const feedback = ref<{ type: 'ok' | 'err'; text: string } | null>(null);
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Upload state
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -95,11 +98,20 @@ const breadcrumbs = computed(() => {
 });
 
 function showOk(text: string) {
+  if (feedbackTimer) clearTimeout(feedbackTimer);
   feedback.value = { type: 'ok', text };
+  feedbackTimer = setTimeout(() => {
+    feedback.value = null;
+  }, 4000);
 }
 
 function showErr(err: unknown, fallback = '操作失败') {
+  if (feedbackTimer) clearTimeout(feedbackTimer);
   feedback.value = { type: 'err', text: err instanceof Error ? err.message : fallback };
+}
+
+function refreshTree() {
+  treeVersion.value += 1;
 }
 
 async function loadDir(targetPath?: string) {
@@ -171,10 +183,10 @@ async function handleEntryClick(entry: FileEntry) {
 async function handleMkdir() {
   const name = window.prompt('请输入新文件夹名称：');
   if (!name?.trim()) return;
-  feedback.value = null;
   try {
     await api.mkdir(currentPath.value, name.trim());
     showOk(`已创建文件夹 “${name.trim()}”`);
+    refreshTree();
     await loadDir(currentPath.value);
   } catch (err) {
     showErr(err, '创建文件夹失败');
@@ -184,7 +196,6 @@ async function handleMkdir() {
 async function handleTouch() {
   const name = window.prompt('请输入新文件名（例如 notes.txt）：');
   if (!name?.trim()) return;
-  feedback.value = null;
   try {
     const res = await api.touchFile(currentPath.value, name.trim());
     showOk(`已创建文件 “${name.trim()}”`);
@@ -204,7 +215,6 @@ async function handleUploadChange(event: Event) {
   if (!input.files || input.files.length === 0) return;
   uploading.value = true;
   uploadProgress.value = 0;
-  feedback.value = null;
   try {
     const res = await api.uploadFiles(currentPath.value, input.files, (pct) => {
       uploadProgress.value = pct;
@@ -226,10 +236,10 @@ function downloadFile(filePath: string) {
 async function handleRename(entry: FileEntry) {
   const newName = window.prompt('请输入新名称：', entry.name);
   if (!newName?.trim() || newName.trim() === entry.name) return;
-  feedback.value = null;
   try {
     await api.renameFile(entry.path, newName.trim());
     showOk(`已重命名为 “${newName.trim()}”`);
+    if (entry.type === 'directory') refreshTree();
     await loadDir(currentPath.value);
   } catch (err) {
     showErr(err, '重命名失败');
@@ -246,11 +256,11 @@ function openMoveModal(sources: string[]) {
 async function confirmMove() {
   if (!moveTargetDir.value) return;
   moving.value = true;
-  feedback.value = null;
   try {
     const res = await api.moveFiles(moveSources.value, moveTargetDir.value);
     moveModalOpen.value = false;
     showOk(`成功移动 ${res.moved.length} 个项目至 ${moveTargetDir.value}`);
+    refreshTree();
     await loadDir(currentPath.value);
   } catch (err) {
     showErr(err, '移动失败');
@@ -268,10 +278,10 @@ async function handleDelete(paths: string[]) {
   if (!window.confirm(`确认永久删除 ${label} 吗？目录及其下所有文件将被一并删除，且无法恢复。`)) {
     return;
   }
-  feedback.value = null;
   try {
     await api.deleteFiles(paths);
     showOk(`已删除 ${paths.length} 个项目`);
+    refreshTree();
     await loadDir(currentPath.value);
   } catch (err) {
     showErr(err, '删除失败');
@@ -279,7 +289,6 @@ async function handleDelete(paths: string[]) {
 }
 
 async function openEditor(filePath: string) {
-  feedback.value = null;
   try {
     const res = await api.getFileContent(filePath);
     editorPath.value = res.path;
@@ -343,171 +352,148 @@ async function onPermissionsSaved(msg: string) {
     </button>
   </div>
 
-  <div v-else class="space-y-4">
-    <!-- Top Action Toolbar -->
-    <section class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <!-- Breadcrumbs & Navigation -->
-        <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-          <select
-            v-if="allowedRoots.length > 1"
-            :value="breadcrumbs[0]?.path"
-            class="px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-slate-50 mr-1"
-            @change="loadDir(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="root in allowedRoots" :key="root" :value="root">{{ root }}</option>
-          </select>
+  <!-- Dual-Pane Explorer Layout -->
+  <div v-else class="flex flex-col lg:flex-row gap-4 items-start">
+    <!-- Left Panel: Directory Tree -->
+    <aside class="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+          <FolderTree class="w-3.5 h-3.5 text-blue-600" />
+          <span>目录结构</span>
+        </div>
+        <button
+          type="button"
+          class="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-200/60"
+          title="刷新目录树"
+          @click="refreshTree"
+        >
+          <RefreshCw class="w-3.5 h-3.5" />
+        </button>
+      </div>
 
+      <div class="p-2 max-h-[calc(100vh-12rem)] overflow-y-auto">
+        <div v-if="allowedRoots.length === 0" class="text-xs text-slate-400 py-4 text-center">
+          加载目录树中...
+        </div>
+        <FolderTreeNode
+          v-for="root in allowedRoots"
+          :key="`${root}-${treeVersion}`"
+          :name="root"
+          :path="root"
+          :selected-path="currentPath"
+          :default-expanded="true"
+          @select="loadDir($event)"
+        />
+      </div>
+    </aside>
+
+    <!-- Right Panel: Path Bar + Toolbar + File List (Zero Layout Shift) -->
+    <section class="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <!-- Integrated Path & Actions Header -->
+      <div class="px-4 py-3 border-b border-slate-200 space-y-2.5 bg-slate-50/40">
+        <!-- Row 1: Path Navigation -->
+        <div class="flex items-center gap-2 min-w-0">
           <button
             type="button"
             :disabled="!parentPath"
-            class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+            class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-35 shrink-0"
             title="返回上一级"
             @click="parentPath && loadDir(parentPath)"
           >
-            <ArrowUp class="w-4 h-4" />
+            <ArrowUp class="w-3.5 h-3.5" />
           </button>
 
           <button
             type="button"
-            class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-            title="刷新"
+            class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 shrink-0"
+            title="刷新当前目录"
             @click="loadDir(currentPath)"
           >
-            <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
+            <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
           </button>
 
-          <nav class="flex items-center flex-wrap text-sm ml-1">
-            <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.path">
-              <span v-if="idx > 0" class="text-slate-300 mx-1">/</span>
-              <button
-                type="button"
-                class="px-1.5 py-0.5 rounded hover:bg-slate-100 font-mono text-xs sm:text-sm"
-                :class="idx === breadcrumbs.length - 1 ? 'font-semibold text-slate-800' : 'text-slate-500'"
-                @click="loadDir(crumb.path)"
-              >
-                {{ crumb.label }}
-              </button>
-            </template>
-          </nav>
+          <!-- Current Path Breadcrumb Box -->
+          <div class="flex-1 min-w-0 flex items-center bg-white border border-slate-200 rounded-lg px-2.5 py-1 overflow-x-auto">
+            <span class="text-xs text-slate-400 mr-1.5 shrink-0">当前路径：</span>
+            <nav class="flex items-center whitespace-nowrap text-xs font-mono">
+              <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.path">
+                <span v-if="idx > 0" class="text-slate-300 mx-1">/</span>
+                <button
+                  type="button"
+                  class="px-1 py-0.5 rounded hover:bg-slate-100"
+                  :class="idx === breadcrumbs.length - 1 ? 'font-semibold text-blue-700' : 'text-slate-600'"
+                  @click="loadDir(crumb.path)"
+                >
+                  {{ crumb.label }}
+                </button>
+              </template>
+            </nav>
+          </div>
         </div>
 
-        <!-- Primary Actions -->
-        <div class="flex items-center gap-2 flex-wrap">
+        <!-- Row 2: Search & Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="relative">
             <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               v-model="searchQuery"
               type="text"
               placeholder="筛选当前目录..."
-              class="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg w-36 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          <input
-            ref="fileInputRef"
-            type="file"
-            multiple
-            class="hidden"
-            @change="handleUploadChange"
-          />
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <input
+              ref="fileInputRef"
+              type="file"
+              multiple
+              class="hidden"
+              @change="handleUploadChange"
+            />
 
-          <button
-            type="button"
-            :disabled="uploading"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
-            @click="triggerUpload"
-          >
-            <Upload class="w-3.5 h-3.5" />
-            <span>{{ uploading ? `上传中 ${uploadProgress}%` : '上传文件' }}</span>
-          </button>
+            <button
+              type="button"
+              :disabled="uploading"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg"
+              @click="triggerUpload"
+            >
+              <Upload class="w-3.5 h-3.5" />
+              <span>{{ uploading ? `上传中 ${uploadProgress}%` : '上传文件' }}</span>
+            </button>
 
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
-            @click="handleMkdir"
-          >
-            <FolderPlus class="w-3.5 h-3.5" />
-            <span>新建文件夹</span>
-          </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+              @click="handleMkdir"
+            >
+              <FolderPlus class="w-3.5 h-3.5" />
+              <span>新建文件夹</span>
+            </button>
 
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
-            @click="handleTouch"
-          >
-            <FilePlus class="w-3.5 h-3.5" />
-            <span>新建文件</span>
-          </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+              @click="handleTouch"
+            >
+              <FilePlus class="w-3.5 h-3.5" />
+              <span>新建文件</span>
+            </button>
 
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
-            title="查看或修改当前目录的访问权限"
-            @click="openCurrentDirPermissions"
-          >
-            <Shield class="w-3.5 h-3.5" />
-            <span>目录权限</span>
-          </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg"
+              title="查看或修改当前目录的访问权限"
+              @click="openCurrentDirPermissions"
+            >
+              <Shield class="w-3.5 h-3.5 text-blue-600" />
+              <span>目录权限</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Batch Selection Action Bar -->
-      <div
-        v-if="selectedPaths.length > 0"
-        class="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2 text-sm"
-      >
-        <span class="text-blue-800 font-medium">已选择 {{ selectedPaths.length }} 个项目</span>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md"
-            @click="openMoveModal(selectedPaths)"
-          >
-            <FolderInput class="w-3.5 h-3.5" />
-            <span>移动到...</span>
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-md"
-            @click="handleDelete(selectedPaths)"
-          >
-            <Trash2 class="w-3.5 h-3.5" />
-            <span>批量删除</span>
-          </button>
-          <button
-            type="button"
-            class="text-xs text-slate-500 hover:text-slate-700 px-2"
-            @click="selectedPaths = []"
-          >
-            取消选择
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Feedback -->
-    <div
-      v-if="feedback"
-      class="rounded-xl px-4 py-2.5 text-sm border flex items-center justify-between gap-2"
-      :class="
-        feedback.type === 'ok'
-          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-          : 'bg-red-50 border-red-200 text-red-700'
-      "
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 v-if="feedback.type === 'ok'" class="w-4 h-4 text-emerald-600 shrink-0" />
-        <AlertTriangle v-else class="w-4 h-4 text-red-500 shrink-0" />
-        <span>{{ feedback.text }}</span>
-      </div>
-      <button type="button" class="opacity-60 hover:opacity-100" @click="feedback = null">
-        <X class="w-4 h-4" />
-      </button>
-    </div>
-
-    <!-- File List Table -->
-    <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <!-- File List Table -->
       <div v-if="loading" class="p-10 text-center text-sm text-slate-400">正在读取目录...</div>
       <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-sm text-slate-400">
         {{ searchQuery ? '没有匹配的文件或目录' : '当前目录为空' }}
@@ -525,9 +511,9 @@ async function onPermissionsSaved(msg: string) {
                 />
               </th>
               <th class="py-2.5 px-3 font-medium">名称</th>
-              <th class="py-2.5 px-3 font-medium w-28">大小</th>
-              <th class="py-2.5 px-3 font-medium w-44">修改时间</th>
-              <th class="py-2.5 pr-4 pl-3 font-medium text-right w-56">操作</th>
+              <th class="py-2.5 px-3 font-medium w-24">大小</th>
+              <th class="py-2.5 px-3 font-medium w-40">修改时间</th>
+              <th class="py-2.5 pr-4 pl-3 font-medium text-right w-52">操作</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -640,6 +626,57 @@ async function onPermissionsSaved(msg: string) {
       </div>
     </section>
 
+    <!-- Floating Bottom Batch Action Bar (Zero Layout Shift!) -->
+    <div
+      v-if="selectedPaths.length > 0"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-xl border border-slate-700 text-sm"
+    >
+      <span class="text-xs sm:text-sm font-medium pl-1">已选 {{ selectedPaths.length }} 项</span>
+      <span class="w-px h-4 bg-slate-700" />
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-full transition-colors"
+        @click="openMoveModal(selectedPaths)"
+      >
+        <FolderInput class="w-3.5 h-3.5" />
+        <span>移动到...</span>
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-red-600/90 hover:bg-red-500 text-white rounded-full transition-colors"
+        @click="handleDelete(selectedPaths)"
+      >
+        <Trash2 class="w-3.5 h-3.5" />
+        <span>批量删除</span>
+      </button>
+      <button
+        type="button"
+        class="p-1 text-slate-400 hover:text-white rounded-full"
+        title="取消选择"
+        @click="selectedPaths = []"
+      >
+        <X class="w-4 h-4" />
+      </button>
+    </div>
+
+    <!-- Floating Top-Right Feedback Toast (Zero Layout Shift!) -->
+    <div
+      v-if="feedback"
+      class="fixed top-5 right-6 z-50 max-w-md rounded-xl px-4 py-3 text-sm border shadow-lg flex items-center gap-2.5"
+      :class="
+        feedback.type === 'ok'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          : 'bg-red-50 border-red-200 text-red-700'
+      "
+    >
+      <CheckCircle2 v-if="feedback.type === 'ok'" class="w-4 h-4 text-emerald-600 shrink-0" />
+      <AlertTriangle v-else class="w-4 h-4 text-red-500 shrink-0" />
+      <span class="flex-1">{{ feedback.text }}</span>
+      <button type="button" class="opacity-60 hover:opacity-100 shrink-0" @click="feedback = null">
+        <X class="w-4 h-4" />
+      </button>
+    </div>
+
     <!-- Move Target Folder Tree Modal -->
     <div
       v-if="moveModalOpen"
@@ -664,11 +701,12 @@ async function onPermissionsSaved(msg: string) {
         <div class="p-4 overflow-y-auto flex-1 min-h-[220px]">
           <FolderTreeNode
             v-for="root in allowedRoots"
-            :key="root"
+            :key="`${root}-move-${treeVersion}`"
             :name="root"
             :path="root"
             :selected-path="moveTargetDir"
             :disabled-paths="moveSources"
+            :default-expanded="true"
             @select="moveTargetDir = $event"
           />
         </div>
