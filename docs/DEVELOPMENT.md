@@ -50,8 +50,9 @@
 
 - `layouts/AppLayout.vue`：居中一体化外壳（`max-w-7xl`），左侧 6 个一级菜单：**文件管理**、**用户与权限**、**FTP 配置**、**黑白名单**、**操作日志**、**系统设置**。
 - `views/FilesView.vue` + `components/FolderTreeNode.vue` + `components/PermissionsModal.vue`：一体化双栏文件管理器（左侧常驻目录树、右侧路径栏与文件表、等高内联批量操作栏、右上角悬浮提示、目录树移动弹窗、在线文本编辑器、ACL + `chmod` 统一权限弹窗）。
+- `components/ProftpdSetupWizardModal.vue`：三步式 ProFTPD 一键安装与初始化向导（环境体检与 `apt-get` 安装、无互联网局域网优化分支、FTP 根目录 ACL 与初始客户端账号初始化），支持未安装时自动弹出及系统设置手动打开。
 - `views/UsersView.vue`：虚拟用户列表与目录访问策略标签页。
-- `views/ConfigView.vue`：ProFTPD 状态控制与核心配置表单。
+- `views/ConfigView.vue`：ProFTPD 状态控制、核心配置表单与一键局域网优化预设。
 - `views/IpAclView.vue`：图形化 IP 黑白名单表格（支持单条停用/启用、增删改、防误锁校验）。
 - `views/AuditLogsView.vue`：审计日志分页（15 条/页）、来源 IP 列、刷新与清空。
 - `views/SettingsView.vue`：SSH 连接设置、连通性测试、根目录白名单、高级路径/默认 UID/GID 配置与管理员改密。
@@ -89,6 +90,9 @@
 | | `PUT /api/proftpd/config` | 备份、校验并重载 `custom.conf`（失败自动回滚） |
 | | `GET /api/proftpd/ip-acl` | 读取 `ui-ip-acl.conf` 黑白名单配置 |
 | | `PUT /api/proftpd/ip-acl` | 校验、备份并重载 `ui-ip-acl.conf` |
+| | `GET /api/proftpd/env-check` | 检测 OS、ProFTPD、`apt-get`、`acl`、`openssl` 与 `sudo` 状态 |
+| | `POST /api/proftpd/install` | 通过 `apt-get` 一键安装 `proftpd-core`、`acl` 与 `openssl` |
+| | `POST /api/proftpd/setup-wizard` | 执行标准化初始化配置（含局域网分支）、建目录与 ACL 继承并启动服务 |
 | **用户与目录策略** | `GET /api/users` | 获取虚拟用户列表与组列表 |
 | | `POST /api/users` | 新增虚拟用户（通过 `openssl passwd -6` 生成哈希，可选自动建主目录） |
 | | `PUT /api/users/:username` | 更新用户密码、主目录、备注、UID/GID 或停用状态 |

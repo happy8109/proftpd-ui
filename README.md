@@ -19,8 +19,13 @@
   - 目录访问策略（`/etc/proftpd/conf.d/ui-limits.conf`）：提供「完全控制 / 仅上传（不可删）/ 只读」预设模板，按目录绑定全部或指定用户。
 - **FTP 配置**
   - 查看 ProFTPD 运行状态与版本，支持一键语法校验（`proftpd -t`）、重载（`reload`）与重启（`restart`）。
-  - 结构化表单管理 `/etc/proftpd/conf.d/custom.conf`（被动端口段 `PassivePorts`、锁定主目录 `DefaultRoot ~`、允许覆盖 `AllowOverwrite`、Windows 中文编码 `UseEncoding utf-8 gbk`、禁用 IPv6、最大连接数等），高级项折叠并支持原始文本编辑。
+  - 结构化表单管理 `/etc/proftpd/conf.d/custom.conf`：被动端口段 `PassivePorts`、锁定主目录 `DefaultRoot ~`、允许覆盖 `AllowOverwrite`、Windows 中文编码 `UseEncoding utf-8 gbk`、禁用 IPv6、**局域网专项优化**（关闭反向 DNS 解析 `UseReverseDNS off`、关闭登录防时序延迟 `DelayEngine off`、断点续传 `AllowStoreRestart`、`WtmpLog off`、`MaxInstances`、`TimeoutIdle` 及一键填充预设），高级项折叠并支持原始文本编辑。
   - 每次保存自动备份、执行 `proftpd -t` 校验，失败自动回滚、通过后平滑重载。
+- **一键安装与初始化向导（Debian / Ubuntu `apt` 系）**
+  - 登录后若检测到目标服务器尚未安装 ProFTPD，自动弹出三步式向导（亦可在 **系统设置** 中手动打开）：
+    1. **环境检测与安装**：检测 `proftpd`、`acl`、`openssl` 与 `sudo` 状态，支持一键执行 `apt-get` 安装；
+    2. **网络环境分支**：询问是否处于无互联网的局域网环境，自动匹配局域网专项优化参数；
+    3. **目录权限与启动**：设置 FTP 根目录、被动端口段及可选初始 FTP 客户端连接账号，自动初始化 `setfacl` 默认继承权限、校验配置并启动服务。
 - **黑白名单（IP 访问控制）**
   - 基于 ProFTPD `<Limit LOGIN>` 管理 `/etc/proftpd/conf.d/ui-ip-acl.conf`，支持「不限制 / 白名单（仅允许）/ 黑名单（禁止登录）」模式。
   - 图形化表格管理单 IP 与 CIDR 网段，支持单条规则 **启用/停用**、备注及白名单防误锁校验。
@@ -65,7 +70,7 @@ proftpd-ui/
 ├── web/                           # Vue 3 + Vite 前端
 │   ├── src/
 │   │   ├── api/                   # REST API 客户端封装
-│   │   ├── components/            # FolderTreeNode / PermissionsModal
+│   │   ├── components/            # FolderTreeNode / PermissionsModal / ProftpdSetupWizardModal
 │   │   ├── layouts/               # AppLayout 居中一体化布局
 │   │   ├── router/                # 路由与鉴权守卫
 │   │   └── views/                 # Files / Users / Config / IpAcl / AuditLogs / Settings / Login
