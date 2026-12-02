@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import AppLayout from '../layouts/AppLayout.vue';
 import ConfigView from '../views/ConfigView.vue';
 import FilesView from '../views/FilesView.vue';
+import IpAclView from '../views/IpAclView.vue';
 import LoginView from '../views/LoginView.vue';
 import SettingsView from '../views/SettingsView.vue';
 import UsersView from '../views/UsersView.vue';
@@ -38,6 +39,12 @@ const router = createRouter({
           name: 'config',
           component: ConfigView,
           meta: { title: 'FTP 配置' },
+        },
+        {
+          path: 'ip-acl',
+          name: 'ip-acl',
+          component: IpAclView,
+          meta: { title: '黑白名单' },
         },
         {
           path: 'settings',

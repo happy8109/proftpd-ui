@@ -4,6 +4,7 @@ import {
   HardDrive,
   LogOut,
   Settings,
+  ShieldAlert,
   Sliders,
   Users,
 } from 'lucide-vue-next';
@@ -20,6 +21,7 @@ const navItems = [
   { name: 'files', label: '文件管理', icon: FolderOpen, path: '/files' },
   { name: 'users', label: '用户与权限', icon: Users, path: '/users' },
   { name: 'config', label: 'FTP 配置', icon: Sliders, path: '/config' },
+  { name: 'ip-acl', label: '黑白名单', icon: ShieldAlert, path: '/ip-acl' },
   { name: 'settings', label: '系统设置', icon: Settings, path: '/settings' },
 ];
 
