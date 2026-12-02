@@ -5,6 +5,7 @@ export type IpAclMode = 'disabled' | 'whitelist' | 'blacklist';
 export interface IpAclEntry {
   target: string;
   note: string;
+  enabled: boolean;
 }
 
 export interface IpAclConfig {
@@ -60,11 +61,13 @@ export function validateIpAclConfig(input: Partial<IpAclConfig>): IpAclConfig {
     entries.push({
       target,
       note: (item.note || '').replace(/[\r\n]/g, ' ').trim(),
+      enabled: item.enabled !== false,
     });
   }
 
-  if (mode === 'whitelist' && entries.length === 0) {
-    throw new Error('白名单模式至少需要填写 1 个允许访问的 IP 或网段，防止锁死所有客户端');
+  const activeCount = entries.filter((e) => e.enabled).length;
+  if (mode === 'whitelist' && activeCount === 0) {
+    throw new Error('白名单模式至少需要启用 1 条允许访问的 IP 或网段，防止锁死所有客户端');
   }
 
   return { mode, entries };
@@ -82,7 +85,11 @@ export function parseIpAclConf(raw: string): IpAclConfig {
         const entries = Array.isArray(parsed.entries)
           ? parsed.entries
               .filter((e) => e && typeof e.target === 'string' && e.target.trim())
-              .map((e) => ({ target: e.target.trim(), note: String(e.note || '').trim() }))
+              .map((e) => ({
+                target: e.target.trim(),
+                note: String(e.note || '').trim(),
+                enabled: e.enabled !== false,
+              }))
           : [];
         return { mode, entries };
       } catch {
@@ -104,8 +111,10 @@ export function generateIpAclConf(config: IpAclConfig): string {
     `${META_PREFIX} ${metaB64}`,
   ];
 
-  if (validated.mode === 'disabled' || validated.entries.length === 0) {
-    lines.push('# 当前状态：不限制 IP 访问');
+  const activeEntries = validated.entries.filter((e) => e.enabled);
+
+  if (validated.mode === 'disabled' || activeEntries.length === 0) {
+    lines.push('# 当前状态：无生效的 IP 限制规则');
     return `${lines.join('\n')}\n`;
   }
 
@@ -114,6 +123,10 @@ export function generateIpAclConf(config: IpAclConfig): string {
   if (validated.mode === 'whitelist') {
     lines.push('    Order allow,deny');
     for (const entry of validated.entries) {
+      if (!entry.enabled) {
+        lines.push(`    # [已停用] Allow from ${entry.target}${entry.note ? ` (${entry.note})` : ''}`);
+        continue;
+      }
       if (entry.note) lines.push(`    # ${entry.note}`);
       lines.push(`    Allow from ${entry.target}`);
     }
@@ -121,6 +134,10 @@ export function generateIpAclConf(config: IpAclConfig): string {
   } else {
     lines.push('    Order deny,allow');
     for (const entry of validated.entries) {
+      if (!entry.enabled) {
+        lines.push(`    # [已停用] Deny from ${entry.target}${entry.note ? ` (${entry.note})` : ''}`);
+        continue;
+      }
       if (entry.note) lines.push(`    # ${entry.note}`);
       lines.push(`    Deny from ${entry.target}`);
     }

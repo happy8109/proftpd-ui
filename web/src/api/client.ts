@@ -90,6 +90,7 @@ export type IpAclMode = 'disabled' | 'whitelist' | 'blacklist';
 export interface IpAclEntry {
   target: string;
   note: string;
+  enabled: boolean;
 }
 
 export interface IpAclResponse {
