@@ -11,9 +11,65 @@ import {
 } from '../services/acl.js';
 import { parseFtpdPasswd } from '../services/proftpd-users.js';
 import { store } from '../services/store.js';
+import type { AppSettings, HostDriver } from '../types.js';
 import { normalizeAndValidatePath, shellEscape } from '../utils/shell.js';
 
 const MAX_EDIT_SIZE = 2 * 1024 * 1024; // 2MB
+
+/**
+ * Ensure newly created folders/files inherit write access for the parent directory's owner
+ * (e.g. 1panel-ftp / UID 10000) and configured defaultUid — works via setfacl even without sudo,
+ * and also aligns ownership via chown when running as root or with sudo available.
+ */
+async function alignNewEntryPermissions(
+  driver: HostDriver,
+  targetPath: string,
+  parentPath: string,
+  isDirectory: boolean,
+  settings: AppSettings
+): Promise<void> {
+  try {
+    const parentStat = await driver.stat(parentPath);
+    const targetStat = await driver.stat(targetPath);
+
+    const uidsToGrant = new Set<number>();
+    if (parentStat.uid && parentStat.uid !== targetStat.uid) {
+      uidsToGrant.add(parentStat.uid);
+    }
+    if (settings.defaultUid && settings.defaultUid !== targetStat.uid) {
+      uidsToGrant.add(settings.defaultUid);
+    }
+
+    if (uidsToGrant.size === 0) return;
+
+    const perms = isDirectory ? 'rwx' : 'rw-';
+    const cmds: string[] = [];
+    for (const uid of uidsToGrant) {
+      cmds.push(`setfacl -m ${shellEscape(`u:${uid}:${perms}`)} ${shellEscape(targetPath)}`);
+      if (isDirectory) {
+        cmds.push(`setfacl -d -m ${shellEscape(`u:${uid}:rwx`)} ${shellEscape(targetPath)}`);
+      }
+    }
+    if (isDirectory) {
+      cmds.push(`setfacl -d -m ${shellEscape(`u:${targetStat.uid}:rwx`)} ${shellEscape(targetPath)}`);
+    }
+
+    await driver.exec(cmds.join(' && '));
+
+    // Best-effort ownership alignment when sudo/root is available
+    const targetUid = parentStat.uid || settings.defaultUid;
+    const targetGid = parentStat.gid || settings.defaultGid;
+    if (targetUid && targetGid && (targetUid !== targetStat.uid || targetGid !== targetStat.gid)) {
+      try {
+        await driver.chown(targetPath, targetUid, targetGid, false);
+      } catch {
+        // Non-fatal: ACL already grants full rwx without requiring sudo
+      }
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+}
 
 function validateItemName(name: string): string {
   const clean = name.trim();
@@ -177,6 +233,7 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
         const target = normalizeAndValidatePath(path.posix.join(parent, name), settings.allowedRoots);
 
         await driver.mkdir(target);
+        await alignNewEntryPermissions(driver, target, parent, true, settings);
         store.appendAuditLog({
           actor: store.getAdminUsername(),
           action: 'files.mkdir',
@@ -203,6 +260,7 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
         const target = normalizeAndValidatePath(path.posix.join(parent, name), settings.allowedRoots);
 
         await driver.writeTextFile(target, '');
+        await alignNewEntryPermissions(driver, target, parent, false, settings);
         store.appendAuditLog({
           actor: store.getAdminUsername(),
           action: 'files.touch',
@@ -236,6 +294,7 @@ export async function filesRoutes(app: FastifyInstance): Promise<void> {
           );
           const writeStream = await driver.createWriteStream(destPath);
           await pipeline(part.file, writeStream);
+          await alignNewEntryPermissions(driver, destPath, targetDir, false, settings);
           uploaded.push(filename);
         }
 
