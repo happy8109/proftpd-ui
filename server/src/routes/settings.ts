@@ -75,12 +75,22 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
     }
   );
 
-  app.get<{ Querystring: { limit?: string } }>(
+  app.get<{ Querystring: { page?: string; pageSize?: string } }>(
     '/api/audit-logs',
     { preHandler: [app.authenticate] },
     async (request) => {
-      const limit = Number(request.query.limit) || 50;
-      return { logs: store.getAuditLogs(limit) };
+      const page = Number(request.query.page) || 1;
+      const pageSize = Number(request.query.pageSize) || 15;
+      return store.getAuditLogs(page, pageSize);
+    }
+  );
+
+  app.delete(
+    '/api/audit-logs',
+    { preHandler: [app.authenticate] },
+    async () => {
+      store.clearAuditLogs();
+      return { ok: true };
     }
   );
 }

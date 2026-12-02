@@ -47,6 +47,14 @@ export interface AuditLogEntry {
   ok: boolean;
 }
 
+export interface AuditLogsPage {
+  logs: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export interface ProftpdStatus {
   configured: boolean;
   ok: boolean;
@@ -202,7 +210,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload || {}),
     }),
-  getAuditLogs: (limit = 30) => request<{ logs: AuditLogEntry[] }>(`/api/audit-logs?limit=${limit}`),
+  getAuditLogs: (page = 1, pageSize = 15) =>
+    request<AuditLogsPage>(`/api/audit-logs?page=${page}&pageSize=${pageSize}`),
+  clearAuditLogs: () => request<{ ok: boolean }>('/api/audit-logs', { method: 'DELETE' }),
 
   getProftpdStatus: () => request<ProftpdStatus>('/api/proftpd/status'),
   getProftpdConfig: () => request<ProftpdConfigResponse>('/api/proftpd/config'),

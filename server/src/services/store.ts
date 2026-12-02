@@ -300,23 +300,45 @@ export class DataStore {
     });
   }
 
-  getAuditLogs(limit = 50): AuditLogEntry[] {
-    if (!fs.existsSync(this.auditFile)) return [];
+  getAuditLogs(
+    page = 1,
+    pageSize = 15
+  ): { logs: AuditLogEntry[]; total: number; page: number; pageSize: number; totalPages: number } {
+    const safePageSize = Math.min(Math.max(Number(pageSize) || 15, 1), 100);
+    if (!fs.existsSync(this.auditFile)) {
+      return { logs: [], total: 0, page: 1, pageSize: safePageSize, totalPages: 1 };
+    }
     const lines = fs
       .readFileSync(this.auditFile, 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
-    const slice = lines.slice(-Math.min(Math.max(limit, 1), 200)).reverse();
-    const result: AuditLogEntry[] = [];
-    for (const line of slice) {
+
+    const all: AuditLogEntry[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
       try {
-        result.push(JSON.parse(line) as AuditLogEntry);
+        all.push(JSON.parse(lines[i]) as AuditLogEntry);
       } catch {
         // ignore malformed lines
       }
     }
-    return result;
+
+    const total = all.length;
+    const totalPages = Math.max(1, Math.ceil(total / safePageSize));
+    const safePage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
+    const start = (safePage - 1) * safePageSize;
+
+    return {
+      logs: all.slice(start, start + safePageSize),
+      total,
+      page: safePage,
+      pageSize: safePageSize,
+      totalPages,
+    };
+  }
+
+  clearAuditLogs(): void {
+    fs.writeFileSync(this.auditFile, '', { encoding: 'utf8', mode: 0o600 });
   }
 }
 
