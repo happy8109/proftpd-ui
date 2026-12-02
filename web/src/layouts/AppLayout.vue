@@ -12,11 +12,13 @@ import {
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
+import ProftpdSetupWizardModal from '../components/ProftpdSetupWizardModal.vue';
 
 const route = useRoute();
 const router = useRouter();
 const username = ref('admin');
 const serverHost = ref('');
+const wizardOpen = ref(false);
 
 const navItems = [
   { name: 'files', label: '文件管理', icon: FolderOpen, path: '/files' },
@@ -32,10 +34,22 @@ onMounted(async () => {
     const [auth, settings] = await Promise.all([api.authStatus(), api.getSettings()]);
     if (auth.username) username.value = auth.username;
     serverHost.value = settings.ssh.host || '未配置服务器';
+
+    if (settings.ssh.host && settings.ssh.username && !sessionStorage.getItem('proftpd_wizard_dismissed')) {
+      const env = await api.checkProftpdEnv();
+      if (env.configured && env.ok && !env.proftpdInstalled) {
+        wizardOpen.value = true;
+      }
+    }
   } catch {
     // ignore
   }
 });
+
+function closeWizard() {
+  wizardOpen.value = false;
+  sessionStorage.setItem('proftpd_wizard_dismissed', '1');
+}
 
 async function handleLogout() {
   try {
@@ -105,5 +119,11 @@ async function handleLogout() {
         </main>
       </div>
     </div>
+
+    <ProftpdSetupWizardModal
+      :open="wizardOpen"
+      @close="closeWizard"
+      @completed="closeWizard"
+    />
   </div>
 </template>

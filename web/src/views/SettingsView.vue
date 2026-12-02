@@ -4,12 +4,16 @@ import {
   ChevronDown,
   ChevronRight,
   Plug,
+  Rocket,
   Save,
   Shield,
   XCircle,
 } from 'lucide-vue-next';
 import { onMounted, reactive, ref } from 'vue';
 import { api, type ConnectionTestResult, type PublicAppSettings } from '../api/client';
+import ProftpdSetupWizardModal from '../components/ProftpdSetupWizardModal.vue';
+
+const wizardOpen = ref(false);
 
 const loading = ref(true);
 const saving = ref(false);
@@ -167,7 +171,15 @@ async function handleChangePassword() {
             远程管理填写服务器 IP（如 <span class="font-mono">192.168.9.138</span>）；同机部署直接填写 <span class="font-mono">127.0.0.1</span> 即可。
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+            @click="wizardOpen = true"
+          >
+            <Rocket class="w-4 h-4" />
+            <span>安装 / 初始化向导</span>
+          </button>
           <button
             type="button"
             :disabled="testing"
@@ -421,5 +433,11 @@ async function handleChangePassword() {
       <div v-if="pwdMsg" class="mt-2 text-sm text-emerald-600">{{ pwdMsg }}</div>
       <div v-if="pwdErr" class="mt-2 text-sm text-red-600">{{ pwdErr }}</div>
     </section>
+
+    <ProftpdSetupWizardModal
+      :open="wizardOpen"
+      @close="wizardOpen = false"
+      @completed="loadAll"
+    />
   </div>
 </template>

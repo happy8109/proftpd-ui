@@ -105,6 +105,25 @@ export interface IpAclResponse {
   entries: IpAclEntry[];
 }
 
+export interface ProftpdEnvCheck {
+  configured: boolean;
+  ok?: boolean;
+  error?: string;
+  osPrettyName?: string;
+  proftpdInstalled?: boolean;
+  proftpdBin?: string;
+  proftpdVersion?: string;
+  proftpdStatus?: string;
+  hasApt?: boolean;
+  hasAcl?: boolean;
+  hasOpenssl?: boolean;
+  hasCustomConf?: boolean;
+  hasPasswdFile?: boolean;
+  sudoOk?: boolean;
+  sshUid?: number;
+  sshGid?: number;
+}
+
 export interface VirtualUser {
   username: string;
   disabled: boolean;
@@ -244,6 +263,32 @@ export const api = {
   saveIpAcl: (payload: { mode: IpAclMode; entries: IpAclEntry[] }) =>
     request<IpAclResponse & { ok: boolean }>('/api/proftpd/ip-acl', {
       method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  checkProftpdEnv: () => request<ProftpdEnvCheck>('/api/proftpd/env-check'),
+  installProftpd: () =>
+    request<{ ok: boolean; output?: string }>('/api/proftpd/install', { method: 'POST' }),
+  runProftpdSetupWizard: (payload: {
+    isOfflineLan: boolean;
+    lanOptions?: {
+      disableReverseDNS?: boolean;
+      disableDelayEngine?: boolean;
+      allowStoreRestart?: boolean;
+      disableWtmpLog?: boolean;
+      disableIPv6?: boolean;
+      maxInstances?: number;
+      timeoutIdle?: number;
+    };
+    ftpRoot: string;
+    passivePortStart: number;
+    passivePortEnd: number;
+    windowsEncoding: boolean;
+    createInitUser: boolean;
+    initUsername?: string;
+    initPassword?: string;
+  }) =>
+    request<{ ok: boolean; ftpRoot: string; customConfPath: string }>('/api/proftpd/setup-wizard', {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 
