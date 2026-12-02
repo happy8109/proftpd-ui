@@ -96,7 +96,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.post('/api/auth/logout', async (request, reply) => {
-    reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    reply.clearCookie(AUTH_COOKIE_NAME, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'strict',
+    });
     return { ok: true };
   });
 

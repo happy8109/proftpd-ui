@@ -139,13 +139,17 @@ export interface FileAclResponse {
 }
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(url, {
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers: {
+      ...headers,
+      ...(options.headers as Record<string, string> | undefined),
+    },
   });
 
   const data = await res.json().catch(() => ({}));

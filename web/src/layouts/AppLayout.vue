@@ -34,8 +34,11 @@ onMounted(async () => {
 });
 
 async function handleLogout() {
-  await api.logout();
-  router.replace('/login');
+  try {
+    await api.logout();
+  } finally {
+    await router.replace('/login');
+  }
 }
 </script>
 
