@@ -328,7 +328,34 @@ export class SshDriver implements HostDriver {
     }
   }
 
+  private async removeMalformedPath(targetPath: string): Promise<void> {
+    const dir = path.posix.dirname(targetPath);
+    const nameB64 = Buffer.from(path.posix.basename(targetPath), 'utf8').toString('base64');
+    const dirB64 = Buffer.from(dir, 'utf8').toString('base64');
+    const pyScript = [
+      'import os,sys,base64,shutil',
+      'd=base64.b64decode(sys.argv[1])',
+      'target=base64.b64decode(sys.argv[2]).decode("utf-8")',
+      'matches=[os.path.join(d,f) for f in os.listdir(d) if f.decode("utf-8","replace")==target]',
+      'assert matches, "File not found"',
+      '[shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.unlink(p) for p in matches]',
+    ].join('; ');
+
+    const cmd = `python3 -c ${shellEscape(pyScript)} ${shellEscape(dirB64)} ${shellEscape(nameB64)}`;
+    const res = await this.exec(cmd);
+    if (res.code === 0) return;
+
+    const sudoRes = await this.exec(cmd, { sudo: true });
+    if (sudoRes.code === 0) return;
+    throw new Error(sudoRes.stderr.trim() || res.stderr.trim() || `删除乱码文件失败: ${targetPath}`);
+  }
+
   async remove(targetPath: string, recursive = false): Promise<void> {
+    if (targetPath.includes('\ufffd')) {
+      await this.removeMalformedPath(targetPath);
+      return;
+    }
+
     const flag = recursive ? '-rf' : '-f';
     const cmd = `rm ${flag} ${shellEscape(targetPath)}`;
     const res = await this.exec(cmd);
@@ -348,6 +375,28 @@ export class SshDriver implements HostDriver {
   }
 
   async move(srcPath: string, destPath: string): Promise<void> {
+    if (srcPath.includes('\ufffd')) {
+      const dir = path.posix.dirname(srcPath);
+      const nameB64 = Buffer.from(path.posix.basename(srcPath), 'utf8').toString('base64');
+      const dirB64 = Buffer.from(dir, 'utf8').toString('base64');
+      const destB64 = Buffer.from(destPath, 'utf8').toString('base64');
+      const pyScript = [
+        'import os,sys,base64,shutil',
+        'd=base64.b64decode(sys.argv[1])',
+        'target=base64.b64decode(sys.argv[2]).decode("utf-8")',
+        'dest=base64.b64decode(sys.argv[3])',
+        'matches=[os.path.join(d,f) for f in os.listdir(d) if f.decode("utf-8","replace")==target]',
+        'assert matches, "File not found"',
+        'shutil.move(matches[0], dest)',
+      ].join('; ');
+      const cmd = `python3 -c ${shellEscape(pyScript)} ${shellEscape(dirB64)} ${shellEscape(nameB64)} ${shellEscape(destB64)}`;
+      const res = await this.exec(cmd);
+      if (res.code === 0) return;
+      const sudoRes = await this.exec(cmd, { sudo: true });
+      if (sudoRes.code === 0) return;
+      throw new Error(sudoRes.stderr.trim() || res.stderr.trim() || `移动乱码文件失败: ${srcPath}`);
+    }
+
     try {
       await this.withSftp(
         (sftp) =>
