@@ -93,8 +93,8 @@ proftpd-ui/
 ### 2. 安装与启动（本地运行 / 远程管理）
 
 ```bash
-# 1. 安装前后端依赖
-npm run install:all
+# 1. 安装前后端依赖（基于 npm workspaces，一条标准命令同时安装）
+npm install
 
 # 2. 构建后端与前端
 npm run build
@@ -124,7 +124,7 @@ npm run dev:web      # 前端 Vite 监听 5173（自动代理 /api 至 3001）
 1. 将项目部署到 `/opt/proftpd-ui`，安装依赖并构建：
 
 ```bash
-npm run install:all
+npm install
 npm run build
 ```
 
