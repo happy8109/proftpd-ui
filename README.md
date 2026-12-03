@@ -54,6 +54,7 @@
 ```text
 proftpd-ui/
 ├── deploy/                        # 生产部署模板
+│   ├── ecosystem.config.cjs       # PM2 进程管理配置
 │   ├── proftpd-ui.service         # systemd 服务单元配置
 │   └── sudoers.example            # 非 root 运行时的免密 sudo 示例
 ├── docs/
@@ -117,18 +118,31 @@ npm run dev:web      # 前端 Vite 监听 5173（自动代理 /api 至 3001）
 
 ---
 
-## 同机部署至 FTP 服务器（Linux / systemd）
+## 同机部署至 FTP 服务器（Linux / PM2 或 systemd）
 
-当服务最终部署在 ProFTPD 同一台 Linux 服务器（x86_64 或 ARM64）时：
+当服务部署在 ProFTPD 同一台 Linux 服务器（x86_64 或 ARM64，任意目录如 `~/app/proftpd-ui` 或 `/opt/proftpd-ui`）时：
 
-1. 将项目部署到 `/opt/proftpd-ui`，安装依赖并构建：
+1. 拉取代码、安装依赖并构建：
 
 ```bash
 npm install
 npm run build
 ```
 
-2. 安装并启动 `systemd` 服务：
+2. 选择以下任一方式后台启动（**推荐 PM2**）：
+
+- **方式 A：使用 PM2 启动（推荐，自动适配当前部署路径）**
+
+```bash
+pm2 start deploy/ecosystem.config.cjs
+pm2 save
+# 如需开机自启，按 pm2 startup 输出的提示执行一次即可
+pm2 startup
+```
+
+常用运维命令：`pm2 status`、`pm2 logs proftpd-ui`、`pm2 restart proftpd-ui`。
+
+- **方式 B：使用 `systemd` 启动**
 
 ```bash
 sudo cp deploy/proftpd-ui.service /etc/systemd/system/proftpd-ui.service
@@ -137,7 +151,7 @@ sudo systemctl enable --now proftpd-ui
 sudo systemctl status proftpd-ui
 ```
 
-3. 浏览器访问 `http://<服务器IP>:3001`，在 **系统设置** 中将 SSH 服务器 IP 填写为 `127.0.0.1`，配置本机 SSH 账号（或密钥）并保存即可。
+3. 浏览器访问 `http://<服务器IP>:3001`（端口可在 `.env` 中修改），在 **系统设置** 中将 SSH 服务器 IP 填写为 `127.0.0.1`，配置本机 SSH 账号（或密钥）并保存即可。
 
 > **关于非 root 运行的 sudo 权限**：若 `proftpd-ui.service` 中不希望以 `root` 运行，可将 `User=` 改为普通运维账号，并参考 [deploy/sudoers.example](./deploy/sudoers.example) 配置受控免密 `sudo`。
 
