@@ -134,13 +134,13 @@ npm run build
 - **方式 A：使用 PM2 启动（推荐，自动适配当前部署路径）**
 
 ```bash
-pm2 start deploy/ecosystem.config.cjs
+npm run pm2:start
 pm2 save
 # 如需开机自启，按 pm2 startup 输出的提示执行一次即可
 pm2 startup
 ```
 
-常用运维命令：`pm2 status`、`pm2 logs proftpd-ui`、`pm2 restart proftpd-ui`。
+常用快捷命令：`npm run pm2:restart`、`npm run pm2:stop`、`npm run pm2:logs`、`pm2 status`。
 
 - **方式 B：使用 `systemd` 启动**
 

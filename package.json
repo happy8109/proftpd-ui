@@ -14,6 +14,10 @@
     "build:server": "npm --prefix server run build",
     "build:web": "npm --prefix web run build",
     "build": "npm run build:server && npm run build:web",
-    "start": "npm --prefix server run start"
+    "start": "npm --prefix server run start",
+    "pm2:start": "pm2 start deploy/ecosystem.config.cjs",
+    "pm2:restart": "pm2 restart proftpd-ui",
+    "pm2:stop": "pm2 stop proftpd-ui",
+    "pm2:logs": "pm2 logs proftpd-ui"
   }
 }
