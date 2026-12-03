@@ -131,7 +131,7 @@ export function parseCustomConf(raw: string): StructuredProftpdConfig {
     disableIPv6: !useIPv6,
     defaultRootHome,
     allowOverwrite,
-    windowsEncoding: langEngine && hasUseEncoding,
+    windowsEncoding: hasUseEncoding,
     useEncoding,
     passivePortStart,
     passivePortEnd,
@@ -178,7 +178,7 @@ function upsertDirective(lines: string[], directive: string, newLine: string | n
 function upsertLangBlock(raw: string, enabled: boolean, encoding: string): string {
   const langBlockRegex = /<IfModule\s+mod_lang\.c>[\s\S]*?<\/IfModule>/i;
   const cleanEncoding = (encoding || 'utf-8 gbk').trim();
-  const blockContent = `<IfModule mod_lang.c>\n    LangEngine on\n    UseEncoding ${cleanEncoding}\n</IfModule>`;
+  const blockContent = `<IfModule mod_lang.c>\n    LangEngine off\n    UseEncoding ${cleanEncoding}\n</IfModule>`;
 
   if (langBlockRegex.test(raw)) {
     if (enabled) {

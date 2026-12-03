@@ -328,20 +328,80 @@ export class SshDriver implements HostDriver {
     }
   }
 
-  private async removeMalformedPath(targetPath: string): Promise<void> {
-    const dir = path.posix.dirname(targetPath);
-    const nameB64 = Buffer.from(path.posix.basename(targetPath), 'utf8').toString('base64');
-    const dirB64 = Buffer.from(dir, 'utf8').toString('base64');
-    const pyScript = [
-      'import os,sys,base64,shutil',
-      'd=base64.b64decode(sys.argv[1])',
-      'target=base64.b64decode(sys.argv[2]).decode("utf-8")',
-      'matches=[os.path.join(d,f) for f in os.listdir(d) if f.decode("utf-8","replace")==target]',
-      'assert matches, "File not found"',
-      '[shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.unlink(p) for p in matches]',
-    ].join('; ');
+  private execOnClientRaw(
+    client: Client,
+    command: string
+  ): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      client.exec(command, (err, stream) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let stderr = '';
 
-    const cmd = `python3 -c ${shellEscape(pyScript)} ${shellEscape(dirB64)} ${shellEscape(nameB64)}`;
+        stream.on('data', (chunk: Buffer) => {
+          chunks.push(chunk);
+        });
+        stream.stderr.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString('utf8');
+        });
+        stream.on('close', (code: number | null) => {
+          resolve({ code: code ?? 0, stdout: Buffer.concat(chunks), stderr });
+        });
+        stream.on('error', reject);
+      });
+    });
+  }
+
+  private bufferToBashAnsiC(buf: Buffer): string {
+    let hex = '';
+    for (const byte of buf) {
+      hex += `\\x${byte.toString(16).padStart(2, '0')}`;
+    }
+    return `$'${hex}'`;
+  }
+
+  /**
+   * Pure Node.js + POSIX find: resolve a display path containing U+FFFD back to its exact raw bytes on disk.
+   */
+  private async resolveMalformedPathBytes(targetPath: string): Promise<Buffer> {
+    const dir = path.posix.dirname(targetPath);
+    const expectedName = path.posix.basename(targetPath);
+
+    const rawRes = await this.withClient((client) =>
+      this.execOnClientRaw(client, `find ${shellEscape(dir)} -maxdepth 1 -mindepth 1 -print0`)
+    );
+    if (rawRes.code !== 0) {
+      throw new Error(rawRes.stderr.trim() || `无法列举目录: ${dir}`);
+    }
+
+    const parts: Buffer[] = [];
+    let start = 0;
+    for (let i = 0; i < rawRes.stdout.length; i++) {
+      if (rawRes.stdout[i] === 0) {
+        if (i > start) parts.push(rawRes.stdout.subarray(start, i));
+        start = i + 1;
+      }
+    }
+
+    for (const fullBuf of parts) {
+      const lastSlash = fullBuf.lastIndexOf(0x2f);
+      const nameBuf = lastSlash >= 0 ? fullBuf.subarray(lastSlash + 1) : fullBuf;
+      if (nameBuf.toString('utf8') === expectedName) {
+        return fullBuf;
+      }
+    }
+
+    throw new Error(`找不到匹配的文件: ${targetPath}`);
+  }
+
+  private async removeMalformedPath(targetPath: string): Promise<void> {
+    const rawPathBuf = await this.resolveMalformedPathBytes(targetPath);
+    const bashArg = this.bufferToBashAnsiC(rawPathBuf);
+    const cmd = `bash -c ${shellEscape(`rm -rf -- ${bashArg}`)}`;
+
     const res = await this.exec(cmd);
     if (res.code === 0) return;
 
@@ -376,20 +436,11 @@ export class SshDriver implements HostDriver {
 
   async move(srcPath: string, destPath: string): Promise<void> {
     if (srcPath.includes('\ufffd')) {
-      const dir = path.posix.dirname(srcPath);
-      const nameB64 = Buffer.from(path.posix.basename(srcPath), 'utf8').toString('base64');
-      const dirB64 = Buffer.from(dir, 'utf8').toString('base64');
-      const destB64 = Buffer.from(destPath, 'utf8').toString('base64');
-      const pyScript = [
-        'import os,sys,base64,shutil',
-        'd=base64.b64decode(sys.argv[1])',
-        'target=base64.b64decode(sys.argv[2]).decode("utf-8")',
-        'dest=base64.b64decode(sys.argv[3])',
-        'matches=[os.path.join(d,f) for f in os.listdir(d) if f.decode("utf-8","replace")==target]',
-        'assert matches, "File not found"',
-        'shutil.move(matches[0], dest)',
-      ].join('; ');
-      const cmd = `python3 -c ${shellEscape(pyScript)} ${shellEscape(dirB64)} ${shellEscape(nameB64)} ${shellEscape(destB64)}`;
+      const rawSrcBuf = await this.resolveMalformedPathBytes(srcPath);
+      const srcArg = this.bufferToBashAnsiC(rawSrcBuf);
+      const destArg = this.bufferToBashAnsiC(Buffer.from(destPath, 'utf8'));
+      const cmd = `bash -c ${shellEscape(`mv -- ${srcArg} ${destArg}`)}`;
+
       const res = await this.exec(cmd);
       if (res.code === 0) return;
       const sudoRes = await this.exec(cmd, { sudo: true });
